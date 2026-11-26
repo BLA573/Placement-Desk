@@ -1,0 +1,14 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env*
+!.env.example
+Pasted image.png
+*.tsbuildinfo
+/*.zip
+/.vercel/
+/document-intake-plan.md
+/implementation-plan.md
+/implemetatation_plane.md
+/unslop-review.md
