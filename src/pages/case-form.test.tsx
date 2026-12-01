@@ -51,7 +51,10 @@ describe('placement forms', () => {
   it('shows interview fields rather than CV fields in a company’s paperwork', async () => {
     setup('/cases/case-2/edit?section=paperwork');
     expect(await screen.findByLabelText('Interview status')).toBeInTheDocument();
+    expect(screen.getByLabelText('Interview date')).toBeInTheDocument();
     expect(screen.queryByLabelText('CV status')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('CV file')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Video sent to')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Visa expiry date')).not.toBeInTheDocument();
   });
 
@@ -60,7 +63,7 @@ describe('placement forms', () => {
     const expiry = await screen.findByLabelText('Visa expiry date');
     const before = read();
     const placement = before.cases.find(candidate => candidate.id === 'case-2')!;
-    const otherEdit = { ...placement, notes: 'Edited elsewhere', lmsStatus: 'ISSUED' as const, bookings: placement.bookings.map(booking => ({ ...booking, departureAt: '2026-11-30T09:00:00.000Z' })) };
+    const otherEdit = { ...placement, notes: 'Edited elsewhere', lmsStatus: 'ISSUED' as const, bookings: placement.bookings.map(booking => ({ ...booking, departureAt: '2026-11-30T09:00:00.000Z', departureDate: null })) };
     replace({ ...before, cases: before.cases.map(candidate => candidate.id === placement.id ? otherEdit : candidate) });
 
     fireEvent.change(expiry, { target: { value: '2026-12-10' } });

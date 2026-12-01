@@ -23,7 +23,7 @@ describe('calendar and visa rules', () => {
     const data = datasetSchema.parse(seedDataset(now));
     expect(data.cases).toHaveLength(60);
     expect(data.workers).toHaveLength(59);
-    expect(data.workers.every(worker => worker.name.startsWith('Demo'))).toBe(true);
+    expect(data.workers.every(worker => worker.passport.startsWith('DEMO-') && !worker.name.startsWith('Demo '))).toBe(true);
   });
   it('uses Addis calendar midnight rather than elapsed hours', () => {
     expect(dayDifference('2026-11-25', '2026-11-24T20:59:00Z')).toBe(1);
@@ -56,11 +56,40 @@ describe('calendar and visa rules', () => {
 });
 
 describe('departure logic', () => {
-  it.each([[73, null], [72, 'info'], [25, 'info'], [24, 'warning'], [4, 'warning'], [3, 'critical'], [1, 'critical'], [0, 'critical']] as const)('evaluates exact departure %s hours away', (hours, severity) => {
-    expect(deriveCase(fixture({ bookings: [flight(hours)] }).cases[0], now).flightSeverity).toBe(severity);
+  it.each([[6, null], [5, 'info'], [4, 'warning'], [3, 'warning'], [2, 'warning'], [1, 'critical'], [0, 'critical']] as const)('uses the same urgency for timed and date-only flights %s calendar days away', (days, severity) => {
+    const departureDate = DateTime.fromISO(now).setZone('Africa/Addis_Ababa').plus({ days }).toISODate()!;
+    for (const booking of [flight(days * 24 || 2), flight(0, { departureAt: null, departureDate })]) {
+      const data = fixture({ bookings: [booking] });
+      expect(deriveCase(data.cases[0], now)).toMatchObject({ flightDays: days, flightSeverity: severity, departurePassed: false });
+      expect(evaluateReminders(data, now).find(reminder => reminder.rule === 'flight')?.severity ?? null).toBe(severity);
+    }
+  });
+  it('raises the flight urgency at airport-local midnight, even for an exact booking', () => {
+    const data = fixture({ bookings: [flight(0, { departureAt: '2026-11-29T15:00:00+03:00', airport: 'JED', zone: 'Asia/Riyadh' })] });
+    const before = '2026-11-24T20:59:00Z';
+    const after = '2026-11-24T21:00:00Z';
+    expect(deriveCase(data.cases[0], before)).toMatchObject({ flightDays: 5, flightSeverity: 'info' });
+    const seen = evaluateReminders(data, before).find(reminder => reminder.rule === 'flight')!;
+    data.acknowledgements[seen.id] = { severity: seen.severity, at: before };
+    expect(evaluateReminders(data, after).find(reminder => reminder.rule === 'flight')).toMatchObject({ id: seen.id, severity: 'warning', acknowledged: false });
+  });
+  it.each([null, '2026-11-25'])('waits for a confirmed visa stamp when the stamp date is %s', visaStampedDate => {
+    const data = fixture({ visaStampedDate, bookings: [flight(24)] });
+    expect(deriveCase(data.cases[0], now)).toMatchObject({ flightDays: null, flightSeverity: null, flightSummary: 'Awaiting visa' });
+    expect(evaluateReminders(data, now).map(reminder => reminder.rule)).toEqual(['visa-stamp']);
+  });
+  it('can plan a flight on the stamp date without treating an unknown flight as due', () => {
+    const data = fixture({ visaStampedDate: '2026-11-24' });
+    expect(deriveCase(data.cases[0], now)).toMatchObject({ flightDays: null, flightSeverity: null, flightSummary: 'Add flight date' });
+    expect(evaluateReminders(data, now)[0]).toMatchObject({ rule: 'flight-plan', deadline: null });
+  });
+  it('does not prompt a new flight date on an expired visa', () => {
+    const data = fixture({ visaExpiry: '2026-11-23' });
+    expect(deriveCase(data.cases[0], now)).toMatchObject({ flightPlanNeeded: false, flightSummary: null });
+    expect(evaluateReminders(data, now).map(reminder => reminder.rule)).toEqual(['visa-deadline']);
   });
   it('never assumes flown or missed from an elapsed ticket time', () => {
-    const data = fixture({ bookings: [flight(-1)] });
+    const data = fixture({ visaStampedDate: null, bookings: [flight(-1)] });
     expect(evaluateReminders(data, now)[0].title).toBe('Confirm departure outcome');
     expect(data.cases[0].bookings[0].outcome).toBe('unconfirmed');
     expect(data.cases[0].lifecycle).toBe('active');
@@ -69,7 +98,8 @@ describe('departure logic', () => {
     const data = fixture({ bookings: [flight(0, { departureAt: null, departureDate: '2026-11-24' })] });
     expect(deriveCase(data.cases[0], now).flightText).toBe('Today · time not recorded');
     expect(deriveCase(data.cases[0], now).flightHours).toBeNull();
-    expect(deriveCase(data.cases[0], '2026-11-24T21:00:00Z').departurePassed).toBe(true);
+    expect(deriveCase(data.cases[0], '2026-11-24T20:59:59Z')).toMatchObject({ departurePassed: false, flightSeverity: 'critical' });
+    expect(deriveCase(data.cases[0], '2026-11-24T21:00:00Z')).toMatchObject({ departurePassed: true, flightSeverity: 'critical' });
   });
   it('warns for departure after expiry but not departure on expiry day', () => {
     expect(deriveCase(fixture({ visaExpiry: '2026-11-24', bookings: [flight(2)] }).cases[0], now).afterExpiry).toBe(false);
@@ -89,13 +119,13 @@ describe('departure logic', () => {
     expect(next.cases[0].bookings[0].actualDepartureAt).toBeNull();
     expect(evaluateReminders(next, now)).toHaveLength(0);
   });
-  it('cancel and reopen keep historical bookings without reviving reminders', () => {
+  it('cancel and reopen keep historical bookings without reviving outcome reminders', () => {
     const data = fixture({ bookings: [flight(2)] });
     const cancelled = changeLifecycle(data, data.cases[0].id, 'cancelled', now);
     expect(evaluateReminders(cancelled, now)).toHaveLength(0);
     const opened = changeLifecycle(cancelled, data.cases[0].id, 'active', now);
     expect(opened.cases[0].bookings[0].state).toBe('cancelled');
-    expect(evaluateReminders(opened, now)).toHaveLength(0);
+    expect(evaluateReminders(opened, now).map(reminder => reminder.rule)).toEqual(['flight-plan']);
   });
 });
 
@@ -103,12 +133,21 @@ describe('workflow, identity, and acknowledgement', () => {
   it('company interview route does not require CV approval', () => {
     const data = fixture({ employerType: 'company', cvStatus: 'not_submitted', interviewStatus: 'passed' });
     expect(deriveCase(data.cases[0], now).approvalComplete).toBe(true);
-    expect(evaluateReminders(data, now)).toHaveLength(0);
+    expect(evaluateReminders(data, now).some(reminder => reminder.rule === 'approval')).toBe(false);
   });
   it('accepts out-of-order contract records but still flags missing approval', () => {
     const data = fixture({ cvStatus: 'submitted', contractReceived: true });
     expect(datasetSchema.safeParse(data).success).toBe(true);
     expect(evaluateReminders(data, now).some(reminder => reminder.title === 'CV approval needed')).toBe(true);
+  });
+  it('tracks contract signing independently from contract receipt and LMS entry', () => {
+    const awaitingSignature = fixture({ contractSignedDate: null, contractReceived: true });
+    expect(evaluateReminders(awaitingSignature, now).find(reminder => reminder.rule === 'contract')?.action).toBe('Record contract signing');
+    const awaitingReceipt = fixture({ contractSignedDate: '2026-11-08', contractReceived: false, contractDate: null });
+    expect(evaluateReminders(awaitingReceipt, now).find(reminder => reminder.rule === 'contract')?.action).toBe('Record contract receipt');
+    const awaitingLmsId = fixture({ contractSignedDate: '2026-11-08', contractDate: '2026-11-09', contractReceived: false, lmsId: '' });
+    expect(evaluateReminders(awaitingLmsId, now).find(reminder => reminder.rule === 'lms')?.action).toBe('Record LMS ID');
+    expect(evaluateReminders(awaitingLmsId, now).some(reminder => reminder.rule === 'contract')).toBe(false);
   });
   it('acknowledges without resolving and reactivates increased severity', () => {
     const data = fixture({ visaExpiry: '2026-12-01' });
@@ -116,7 +155,7 @@ describe('workflow, identity, and acknowledgement', () => {
     const acknowledged: DemoDataset = { ...data, acknowledgements: { [reminder.id]: { severity: reminder.severity, at: now } } };
     expect(evaluateReminders(acknowledged, now)[0].acknowledged).toBe(true);
     expect(evaluateReminders(acknowledged, '2026-11-28T09:00:00Z')[0].acknowledged).toBe(false);
-    expect(evaluateReminders(acknowledged, now)).toHaveLength(1);
+    expect(evaluateReminders(acknowledged, now).filter(candidate => candidate.rule === 'visa-deadline')).toHaveLength(1);
   });
   it('uses stable identities across polling and note changes', () => {
     const data = fixture({ visaExpiry: '2026-12-01' });
@@ -146,6 +185,7 @@ describe('workflow, identity, and acknowledgement', () => {
     expect(csvCell('a"b,c')).toBe('"a""b,c"');
     const data = fixture();
     expect(exportCases(data, data.cases, now)).toContain('Departure timezone');
+    expect(exportCases(data, data.cases, now)).toContain('"Contract signed (approved)","Contract received","Contract receipt date"');
     expect(exportCases(data, data.cases, now)).not.toContain('Medical');
   });
 });

@@ -30,6 +30,13 @@ Make Placement Desk usable by a staff member who has never seen it before. They 
 - Move time simulation and reset into a collapsed **Demo tools** section. Keep **Fictional data only** visible, clearly indicate when simulated time is active, and preserve reset confirmation.
 - Replace spreadsheet shorthand such as **R-NAME** with plain labels such as **Recruiter**. Keep official LMS status values unchanged. Update the README walkthrough to start with finding and updating a placement.
 
+### 5. Add the confirmed paperwork and travel workflow
+
+- Record contract signing as approval, without changing the meaning of the existing receipt date. Staff can record receipt independently and copy only LMS ID and status.
+- For individual placements, save fictional CV/video files in browser-local IndexedDB and record the video recipient and sent date. Company placements use interview date and outcome instead. No files are uploaded to a server or sent to recipients.
+- Save the visa stamp and approval date separately from issue and expiry. Once visa approval and a departure date are recorded, show the countdown on the compact work list and placement. Alert at 5 days (Info), 4–2 days (Warning), and 1 day through departure day (Critical). Keep booking outcomes explicit.
+- Provide separate fictional placements for each countdown day, a visa just stamped without a flight, a flight waiting for the visa stamp, and paperwork, interview, rebooking, and departure outcomes. Document where to find them in the README. Preserve existing stored placements unless the user chooses to reset.
+
 ## Verification
 
 - Test that search, filters, and CSV export still work; urgent placements sort correctly; and marking a reminder as seen does not clear it from **Needs attention**.
@@ -39,4 +46,4 @@ Make Placement Desk usable by a staff member who has never seen it before. They 
 
 ## Boundaries
 
-Keep existing records, URLs, reminder rules, and browser-local storage. No data migration, new backend, customer directory, or real personal data. Implement in order: work list, quick creation, focused updates, then verification. No app changes until you approve the plan.
+Keep existing records, URLs, and browser-local storage. The confirmed follow-up changes flight reminder thresholds, not visa expiry rules. No new backend, customer directory, or real personal data.

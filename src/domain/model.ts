@@ -10,6 +10,7 @@ export const AIRPORTS: Record<string, string> = { ADD: OPERATING_ZONE, JED: 'Asi
 const calendarDate = z.string().refine(value => /^\d{4}-\d{2}-\d{2}$/.test(value) && DateTime.fromISO(value).isValid, 'Enter a valid calendar date');
 const instant = z.string().refine(value => /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && DateTime.fromISO(value).isValid, 'Enter a valid timestamp with timezone');
 const optionalDate = calendarDate.nullable();
+const optionalAttachment = z.object({ id: z.string().min(1), name: z.string().min(1) }).nullable().default(null);
 
 export const workerSchema = z.object({
   id: z.string().min(1),
@@ -44,13 +45,19 @@ export const caseSchema = z.object({
   cvStatus: z.enum(CV_STATUSES),
   cvSubmittedDate: optionalDate,
   cvDecisionDate: optionalDate,
+  cvAttachment: optionalAttachment,
+  videoAttachment: optionalAttachment,
+  videoSentTo: z.string().trim().default(''),
+  videoSentDate: optionalDate.default(null),
   interviewStatus: z.enum(INTERVIEW_STATUSES),
   interviewDate: optionalDate,
+  contractSignedDate: optionalDate.default(null),
   contractReceived: z.boolean(),
   contractDate: optionalDate,
   lmsId: z.string(),
   lmsStatus: z.enum(LMS_STATUSES),
   visaDate: optionalDate,
+  visaStampedDate: optionalDate.default(null),
   visaExpiry: optionalDate,
   bookings: z.array(bookingSchema),
   lifecycle: z.enum(['active', 'completed', 'cancelled']),
@@ -59,6 +66,7 @@ export const caseSchema = z.object({
   updatedAt: instant,
 }).superRefine((placement, context) => {
   if (placement.visaDate && placement.visaExpiry && placement.visaExpiry < placement.visaDate) context.addIssue({ code: 'custom', message: 'Expiry cannot precede the visa date', path: ['visaExpiry'] });
+  if (placement.visaDate && placement.visaStampedDate && placement.visaStampedDate < placement.visaDate) context.addIssue({ code: 'custom', message: 'Stamp and approval cannot precede the visa issue date', path: ['visaStampedDate'] });
   if (placement.bookings.filter(booking => booking.state === 'active').length > 1) context.addIssue({ code: 'custom', message: 'Only one booking can be active', path: ['bookings'] });
   if (new Set(placement.bookings.map(booking => booking.id)).size !== placement.bookings.length) context.addIssue({ code: 'custom', message: 'Booking IDs must be unique', path: ['bookings'] });
 });
@@ -70,6 +78,7 @@ export const eventSchema = z.object({
 
 export const datasetSchema = z.object({
   version: z.literal(1),
+  exampleDate: calendarDate.optional(),
   workers: z.array(workerSchema),
   cases: z.array(caseSchema),
   events: z.array(eventSchema),
@@ -87,13 +96,14 @@ export const datasetSchema = z.object({
 export type Worker = z.infer<typeof workerSchema>;
 export type FlightBooking = z.infer<typeof bookingSchema>;
 export type PlacementCase = z.infer<typeof caseSchema>;
+export type PlacementAttachment = NonNullable<PlacementCase['cvAttachment']>;
 export type CaseEvent = z.infer<typeof eventSchema>;
 export type DemoDataset = z.infer<typeof datasetSchema>;
 export type Severity = 'info' | 'warning' | 'critical';
 export type ReminderCategory = 'visa' | 'flight' | 'workflow' | 'data';
 export type Reminder = {
   id: string; caseId: string; category: ReminderCategory; severity: Severity;
-  rule: 'visa-deadline' | 'visa-unknown' | 'visa-ticket-mismatch' | 'flight' | 'approval' | 'contract' | 'lms';
+  rule: 'visa-deadline' | 'visa-unknown' | 'visa-ticket-mismatch' | 'visa-stamp' | 'flight-plan' | 'flight' | 'approval' | 'contract' | 'lms';
   title: string; detail: string; action: string; deadline: string | null; acknowledged: boolean;
 };
 

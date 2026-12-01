@@ -9,24 +9,27 @@ import { currentBooking, label, LMS_STATUSES, type PlacementCase } from '../doma
 import { deriveCase, formatDate } from '../domain/rules';
 import { exportCases } from '../domain/export';
 import { initialWorkList, selectWorkList, type WorkListContext, type WorkListRow, type WorkListState } from '../lib/work-list';
-import { placementNumber } from '../lib/placement';
-import { Badge, EmptyState, PageHeading } from '../components/shared';
+import { nextActionLinks, placementNumber } from '../lib/placement';
+import { Badge, EmptyState } from '../components/shared';
 import { Button } from '../components/ui/button';
 
-const pageSize = 12;
+const detailedPageSize = 12;
 
 export function CasesPage() {
   const { data, now, reminders, commit } = useDemo();
   const { workList, setWorkList } = useOutletContext<WorkListContext>();
   const [sorting, setSorting] = useState<SortingState>([{ id: 'number', desc: false }]);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [error, setError] = useState('');
   const rows = useMemo(() => selectWorkList(data, reminders, workList), [data, reminders, workList]);
   const destinations = Array.from(new Set(data.cases.map(placement => placement.destination).filter(Boolean))).sort();
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(rows.length / detailedPageSize));
   const pageIndex = Math.min(workList.page, pageCount - 1);
   const updateList = (patch: Partial<WorkListState>) => setWorkList(current => ({ ...current, page: 0, ...patch }));
   const hasAdvancedFilters = [workList.destination, workList.employer, workList.status, workList.urgency].some(value => value !== 'all');
   const hasFilters = hasAdvancedFilters || workList.attentionOnly || workList.search.trim() !== '';
+  const countLabel = `${rows.length} ${rows.length === 1 ? 'placement' : 'placements'}${rows.length === data.cases.length ? '' : ` of ${data.cases.length}`}`;
+  const resultCount = <span className="work-list-count" aria-hidden="true" title={countLabel}>{rows.length}</span>;
 
   const changeStatus = (caseId: string, lmsStatus: PlacementCase['lmsStatus']) => {
     try {
@@ -54,7 +57,7 @@ export function CasesPage() {
   ];
   const table = useReactTable({
     data: rows, columns, getRowId: row => row.placement.id,
-    state: { sorting: workList.detailed ? sorting : [], pagination: { pageSize, pageIndex } },
+    state: { sorting: workList.detailed ? sorting : [], pagination: { pageSize: detailedPageSize, pageIndex } },
     onSortingChange: updater => { setSorting(updater); updateList({}); },
     getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getPaginationRowModel: getPaginationRowModel(),
     autoResetPageIndex: false,
@@ -70,31 +73,29 @@ export function CasesPage() {
   };
 
   return <>
-    <PageHeading title="Work list" description="Find a worker and see what to do next." actions={<Button asChild><Link to="/cases/new"><Plus size={16} /> Add placement</Link></Button>} />
+    <header className="work-list-heading">
+      <h1>Work list</h1>
+      <Button size="sm" asChild><Link to="/cases/new"><Plus size={16} /> Add placement</Link></Button>
+    </header>
     <section className="panel work-list" aria-label="Placements">
       <div className="work-list-tools">
         <div className="search-field work-list-search"><Search size={17} aria-hidden="true" /><input aria-label="Search placements" placeholder="Search by worker name" value={workList.search} onChange={event => updateList({ search: event.target.value })} /></div>
-        <div className="work-list-views" role="group" aria-label="Which placements to show">
-          <Button variant="outline" size="sm" aria-pressed={!workList.attentionOnly} onClick={() => updateList({ attentionOnly: false })}>All placements</Button>
-          <Button variant="outline" size="sm" aria-pressed={workList.attentionOnly} onClick={() => updateList({ attentionOnly: true })}>Needs attention</Button>
+        <div className="work-list-views" role="group" aria-label="Placement filters">
+          <Button variant="outline" size="sm" aria-pressed={!workList.attentionOnly} onClick={() => updateList({ attentionOnly: false })}>All placements{!workList.attentionOnly && resultCount}</Button>
+          <Button variant="outline" size="sm" aria-pressed={workList.attentionOnly} onClick={() => updateList({ attentionOnly: true })}>Needs attention{workList.attentionOnly && resultCount}</Button>
+          <Button variant="outline" size="sm" aria-expanded={optionsOpen} aria-controls="work-list-advanced" data-filtered={hasAdvancedFilters} onClick={() => setOptionsOpen(open => !open)}>More options{hasAdvancedFilters && <span className="sr-only"> · Filters applied</span>}</Button>
+        </div>
+        <p className="sr-only" role="status">{countLabel}</p>
+        <div className="work-list-advanced" id="work-list-advanced" hidden={!optionsOpen}>
+          <select aria-label="Destination filter" value={workList.destination} onChange={event => updateList({ destination: event.target.value })}><option value="all">All destinations</option>{destinations.map(value => <option key={value}>{value}</option>)}</select>
+          <select aria-label="Employer filter" value={workList.employer} onChange={event => updateList({ employer: event.target.value })}><option value="all">All employers</option><option value="individual">Individual</option><option value="company">Company</option></select>
+          <select aria-label="LMS filter" value={workList.status} onChange={event => updateList({ status: event.target.value })}><option value="all">All LMS statuses</option>{LMS_STATUSES.map(value => <option key={value}>{value}</option>)}</select>
+          <select aria-label="Urgency filter" value={workList.urgency} onChange={event => updateList({ urgency: event.target.value })}><option value="all">Any urgency</option><option value="critical">Critical</option><option value="warning">Warning</option><option value="info">Information</option><option value="none">No reminders</option></select>
+          <Button variant="outline" size="sm" aria-pressed={workList.detailed} onClick={() => updateList({ detailed: !workList.detailed })}>Detailed table</Button>
+          <Button variant="outline" size="sm" onClick={download}><Download size={15} /> Export CSV</Button>
         </div>
       </div>
-      <div className="work-list-options">
-        <details>
-          <summary>More options{hasAdvancedFilters && ' · Filters applied'}</summary>
-          <div className="work-list-advanced">
-            <select aria-label="Destination filter" value={workList.destination} onChange={event => updateList({ destination: event.target.value })}><option value="all">All destinations</option>{destinations.map(value => <option key={value}>{value}</option>)}</select>
-            <select aria-label="Employer filter" value={workList.employer} onChange={event => updateList({ employer: event.target.value })}><option value="all">All employers</option><option value="individual">Individual</option><option value="company">Company</option></select>
-            <select aria-label="LMS filter" value={workList.status} onChange={event => updateList({ status: event.target.value })}><option value="all">All LMS statuses</option>{LMS_STATUSES.map(value => <option key={value}>{value}</option>)}</select>
-            <select aria-label="Urgency filter" value={workList.urgency} onChange={event => updateList({ urgency: event.target.value })}><option value="all">Any urgency</option><option value="critical">Critical</option><option value="warning">Warning</option><option value="info">Information</option><option value="none">No reminders</option></select>
-            <Button variant="outline" size="sm" aria-pressed={workList.detailed} onClick={() => updateList({ detailed: !workList.detailed })}>Detailed table</Button>
-            <Button variant="outline" size="sm" onClick={download}><Download size={15} /> Export CSV</Button>
-          </div>
-        </details>
-        <Link className="text-link" to="/reminders">All reminders</Link>
-      </div>
       {error && <p className="global-error" role="alert">{error}</p>}
-      <p className="work-list-count" role="status">{rows.length} {rows.length === 1 ? 'placement' : 'placements'}{rows.length !== data.cases.length && ` of ${data.cases.length}`}</p>
       {!rows.length ? (
         !data.cases.length ? <EmptyState title="No placements yet" description="Add a placement to get started."><Button asChild><Link to="/cases/new">Add placement</Link></Button></EmptyState> :
           <EmptyState title={workList.attentionOnly && !hasAdvancedFilters && !workList.search.trim() ? 'Nothing flagged' : 'No matching placements'} description="Show all placements or try another search.">
@@ -112,11 +113,11 @@ export function CasesPage() {
         </div>
       ) : (
         <>
-          <div className="work-list-labels" aria-hidden="true"><span>Worker</span><span>Next action</span><span>Due date</span></div>
-          <ul className="work-list-rows" role="list" aria-label="Placement results">{table.getRowModel().rows.map(row => <WorkRow key={row.id} row={row.original} />)}</ul>
+          <div className="work-list-labels" aria-hidden="true"><span>Worker</span><span>Priority</span><span>Next step</span><span>Reason</span><span>Due date</span><span>Flight</span><span>Actions</span></div>
+          <ul className="work-list-rows" role="list" aria-label="Placement results">{rows.map(row => <WorkRow key={row.placement.id} row={row} now={now} />)}</ul>
         </>
       )}
-      {pageCount > 1 && <div className="pagination">
+      {workList.detailed && pageCount > 1 && <div className="pagination">
         <span>Page {pageIndex + 1} of {pageCount}</span>
         <div><Button variant="outline" size="sm" disabled={pageIndex === 0} onClick={() => updateList({ page: pageIndex - 1 })}><ChevronLeft size={15} /> Previous</Button><Button variant="outline" size="sm" disabled={pageIndex + 1 >= pageCount} onClick={() => updateList({ page: pageIndex + 1 })}>Next <ChevronRight size={15} /></Button></div>
       </div>}
@@ -124,13 +125,25 @@ export function CasesPage() {
   </>;
 }
 
-function WorkRow({ row: { placement, worker, reminder } }: { row: WorkListRow }) {
+function WorkRow({ row: { placement, worker, reminder }, now }: { row: WorkListRow; now: string }) {
+  const profile = `/cases/${placement.id}`;
   const due = reminder?.deadline;
+  const derived = deriveCase(placement, now);
+  const action = reminder && nextActionLinks(placement, reminder, derived.departurePassed)[0];
   return <li className="work-row">
-    <Link className="work-worker" to={`/cases/${placement.id}`}><strong>{worker.name}</strong><small>Placement {placementNumber(placement)}{placement.lifecycle !== 'active' && ` · ${label(placement.lifecycle)}`}</small></Link>
+    <Link className="work-worker" to={profile}><strong title={worker.name}>{worker.name}</strong>{' '}<small className="case-number">{placementNumber(placement)}</small></Link>
     <div className="work-action">
-      {reminder ? <><span>{reminder.action}</span><small>{reminder.severity !== 'info' && <Badge severity={reminder.severity}>{label(reminder.severity)}</Badge>}{reminder.title}</small></> : <span className="muted">Nothing flagged</span>}
+      <span className="work-priority">{reminder && <Badge severity={reminder.severity}>{label(reminder.severity)}</Badge>}</span>
+      <span className="work-task" title={reminder?.action}>{reminder?.action ?? (placement.lifecycle === 'active' ? 'Nothing flagged' : label(placement.lifecycle))}</span>
+      <span className="work-reason" title={reminder?.title}>{reminder?.title}</span>
     </div>
-    {due ? <div className="work-due"><span className="work-due-label">Due date: </span><time dateTime={due}>{formatDate(due, reminder?.category === 'flight' ? currentBooking(placement)?.zone : undefined)}</time></div> : <div className="work-due work-no-due">—</div>}
+    <div className="work-timing">
+      {due ? <div className="work-due"><span className="work-timing-label">Due date: </span><time dateTime={due}>{formatDate(due, reminder?.category === 'flight' ? derived.booking?.zone : undefined)}</time></div> : <div className="work-due work-no-timing">—</div>}
+      {derived.flightSummary ? <div className="work-flight" title={derived.flightText}><span className="work-timing-label">Flight: </span>{derived.flightSummary}</div> : <div className="work-flight work-no-timing">—</div>}
+    </div>
+    <div className="work-row-actions">
+      <Button size="sm" asChild><Link to={action?.to ?? `${profile}/edit`} aria-label={action ? `Process ${worker.name}: ${action.label}` : `Edit ${worker.name}'s placement`} title={action?.label}>{action ? 'Process' : 'Edit'}</Link></Button>
+      <Button variant="outline" size="sm" asChild><Link to={profile} aria-label={`View ${worker.name}'s placement`}>View</Link></Button>
+    </div>
   </li>;
 }

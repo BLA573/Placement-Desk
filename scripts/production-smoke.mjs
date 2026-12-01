@@ -33,9 +33,15 @@ try {
   await page.getByRole('heading', { name: 'Work list' }).waitFor();
   await page.getByText('Fictional data only', { exact: true }).waitFor();
   await open('/cases/case-1');
-  await page.getByRole('heading', { name: 'Demo Hana 01' }).waitFor();
+  await page.getByRole('heading', { name: 'Hana 01', exact: true }).waitFor();
   await open('/cases/case-1/edit?section=visa');
   await page.getByLabel('Visa expiry date', { exact: true }).waitFor();
+  await page.getByLabel('Visa stamped and approved date', { exact: true }).waitFor();
+  await open('/cases/case-7');
+  await page.getByRole('region', { name: 'Travel', exact: true }).getByText(/days left/).waitFor();
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download CV: fictional-cv.txt', exact: true }).click();
+  assert.equal((await file).suggestedFilename(), 'fictional-cv.txt');
   await open('/cases/new');
   await page.getByLabel('Worker name').fill('Demo Production Check');
   await page.getByRole('radio', { name: 'Individual' }).check();
@@ -54,7 +60,7 @@ try {
     assert.ok([403, 404].includes(response.status()) || isAppShell, `Private source ${source} must not be served`);
   }
   assert.deepEqual(errors, [], 'Production pages must not raise runtime errors');
-  console.log('Production smoke passed: direct routes, create/save/refresh, local photo recognition, runtime checks, sensitive asset exclusion.');
+  console.log('Production smoke passed: direct routes, create/save/refresh, countdown and fictional CV, local photo recognition, runtime checks, sensitive asset exclusion.');
 } finally {
   await browser?.close();
   if (server?.pid) {

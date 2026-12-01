@@ -3,9 +3,10 @@ import { ArrowLeft, Camera } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useDemo } from '../store';
 import { changeLifecycle, recordFlightOutcome } from '../domain/actions';
-import { currentBooking, label, type PlacementCase, type Reminder } from '../domain/model';
+import { downloadAttachment } from '../domain/attachments';
+import { currentBooking, label, type PlacementAttachment, type PlacementCase, type Reminder } from '../domain/model';
 import { caseWarnings, deriveCase, formatDate } from '../domain/rules';
-import { editPlacementPath, placementNumber } from '../lib/placement';
+import { editPlacementPath, nextActionLinks, placementNumber } from '../lib/placement';
 import { Badge, PageHeading, ReminderCard } from '../components/shared';
 import { Button } from '../components/ui/button';
 import { NotFound } from './not-found';
@@ -25,6 +26,9 @@ export function CaseProfile() {
   const warnings = caseWarnings(placement, now);
   const earlierBookings = placement.bookings.filter(candidate => candidate.id !== booking?.id).reverse();
   const company = placement.employerType === 'company';
+  const attachmentLink = (title: string, attachment: PlacementAttachment | null) => attachment ? (
+    <button type="button" className="text-link attachment-link" onClick={() => void downloadAttachment(attachment).then(() => setError(''), failure => setError(failure.message))} aria-label={`Download ${title}: ${attachment.name}`}>{attachment.name}</button>
+  ) : 'No file saved';
   const safe = (action: () => void) => {
     try { action(); setError(''); } catch (failure) { setError((failure as Error).message); }
   };
@@ -48,14 +52,26 @@ export function CaseProfile() {
       <div className="placement-groups">
         <PlacementGroup id="paperwork" title="Approvals and paperwork" action={<UpdateLink to={editPlacementPath(placement.id, 'paperwork')}>Update paperwork</UpdateLink>}>
           <dl>
-            <Detail title={company ? 'Company interview' : 'CV approval'}>{label(company ? placement.interviewStatus : placement.cvStatus)}</Detail>
-            <Detail title="Contract">{placement.contractReceived ? `Received${placement.contractDate ? ` · ${formatDate(placement.contractDate)}` : ''}` : 'Not recorded'}</Detail>
-            <Detail title="LMS status">{placement.lmsStatus}{placement.lmsId && ` · ${placement.lmsId}`}</Detail>
+            {company ? <>
+              <Detail title="Company interview">{label(placement.interviewStatus)}</Detail>
+              <Detail title="Interview date">{formatDate(placement.interviewDate)}</Detail>
+            </> : <>
+              <Detail title="CV approval">{label(placement.cvStatus)}</Detail>
+              <Detail title="CV file">{attachmentLink('CV', placement.cvAttachment)}</Detail>
+              <Detail title="Video file">{attachmentLink('video', placement.videoAttachment)}</Detail>
+              <Detail title="Video sent to">{placement.videoSentTo || 'Not recorded'}</Detail>
+              <Detail title="Video sent date">{formatDate(placement.videoSentDate)}</Detail>
+            </>}
+            <Detail title="Contract signing / approval">{formatDate(placement.contractSignedDate)}</Detail>
+            <Detail title="Contract receipt">{derived.contractReceived ? `Received${placement.contractDate ? ` · ${formatDate(placement.contractDate)}` : ''}` : 'Not recorded'}</Detail>
+            <Detail title="LMS ID">{placement.lmsId || 'Not recorded'}</Detail>
+            <Detail title="LMS status">{placement.lmsStatus}</Detail>
           </dl>
         </PlacementGroup>
         <PlacementGroup id="visa" title="Visa" action={<UpdateLink to={editPlacementPath(placement.id, 'visa')}>Update visa</UpdateLink>}>
           <dl>
             <Detail title="Issue date">{formatDate(placement.visaDate)}</Detail>
+            <Detail title="Stamped and approved">{formatDate(placement.visaStampedDate)}</Detail>
             <Detail title="Expiry date">{formatDate(placement.visaExpiry)}</Detail>
           </dl>
           {placement.visaExpiry && <Badge severity={derived.visaSeverity}>{derived.visaText}</Badge>}
@@ -72,7 +88,7 @@ export function CaseProfile() {
               <Button variant="outline" size="sm" onClick={() => recordOutcome('flown')}>Confirm flown</Button>
               {booking.outcome !== 'missed' && <Button variant="outline" size="sm" onClick={() => recordOutcome('missed')}>Record missed</Button>}
             </div>}
-          </> : <p className="muted">No flight recorded.</p>}
+          </> : <p className="muted">{derived.flightText}.</p>}
         </PlacementGroup>
       </div>
       <details className="panel placement-more">
@@ -86,7 +102,7 @@ export function CaseProfile() {
               <Detail title="Employer">{placement.employer || 'Not recorded'}</Detail>
               <Detail title="Assigned to">{placement.assignee || 'Not recorded'}</Detail>
               <Detail title="Selection date">{formatDate(placement.selectedDate)}{derived.selectedAge !== null && ` · ${derived.selectedAge} days since selection`}</Detail>
-              {company ? <Detail title="Interview date">{formatDate(placement.interviewDate)}</Detail> : <>
+              {!company && <>
                 <Detail title="CV submission date">{formatDate(placement.cvSubmittedDate)}</Detail>
                 <Detail title="CV decision date">{formatDate(placement.cvDecisionDate)}</Detail>
               </>}
@@ -141,24 +157,10 @@ function NextAction({ placement, reminder, departurePassed }: { placement: Place
     </div>
     <div className="form-inline-actions">{nextActionLinks(placement, reminder, departurePassed).map(action => (
       <Button key={action.to} variant={action.secondary ? 'outline' : 'default'} asChild>
-        {action.to.startsWith('#') ? <a href={action.to}>{action.label}</a> : <Link to={action.to}>{action.label}</Link>}
+        <Link to={action.to}>{action.label}</Link>
       </Button>
     ))}</div>
   </section>;
-}
-
-function nextActionLinks(placement: PlacementCase, reminder: Reminder, departurePassed: boolean): { to: string; label: string; secondary?: boolean }[] {
-  switch (reminder.rule) {
-    case 'visa-unknown': return [{ to: editPlacementPath(placement.id, 'visa'), label: 'Enter expiry date' }];
-    case 'visa-deadline': return [{ to: editPlacementPath(placement.id, 'visa'), label: 'Review visa' }];
-    case 'visa-ticket-mismatch': return [{ to: editPlacementPath(placement.id, 'visa'), label: 'Review visa' }, { to: editPlacementPath(placement.id, 'travel'), label: 'Review booking', secondary: true }];
-    case 'flight':
-      if (currentBooking(placement)?.outcome === 'missed') return [{ to: editPlacementPath(placement.id, 'travel'), label: 'Rebook flight' }];
-      return [{ to: '#travel', label: departurePassed ? 'Confirm flown or missed' : 'Review flight' }];
-    case 'approval': return [{ to: editPlacementPath(placement.id, 'paperwork'), label: placement.employerType === 'company' ? 'Update interview' : 'Update CV status' }];
-    case 'contract': return [{ to: editPlacementPath(placement.id, 'paperwork'), label: 'Record contract' }];
-    case 'lms': return [{ to: editPlacementPath(placement.id, 'paperwork'), label: 'Update LMS status' }];
-  }
 }
 
 function PlacementGroup({ id, title, action, children }: { id: string; title: string; action: ReactNode; children: ReactNode }) {

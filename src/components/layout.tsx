@@ -8,7 +8,7 @@ import { useDemo } from '../store';
 
 export function Layout() {
   const { data, now, advance, realTime, reset, message } = useDemo();
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const [error, setError] = useState('');
   const [workList, setWorkList] = useState(initialWorkList);
   const simulated = data.clock.mode === 'simulated';
@@ -19,11 +19,16 @@ export function Layout() {
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (previousPage.current === page) return;
+    const target = hash ? document.getElementById(hash.slice(1)) : null;
+    if (target) {
+      target.scrollIntoView();
+      target.focus({ preventScroll: true });
+    } else if (previousPage.current !== page) {
+      window.scrollTo(0, 0);
+      main.current?.focus({ preventScroll: true });
+    }
     previousPage.current = page;
-    window.scrollTo(0, 0);
-    main.current?.focus({ preventScroll: true });
-  }, [page]);
+  }, [hash, page]);
 
   const safe = (action: () => void) => {
     try { action(); setError(''); } catch (failure) { setError((failure as Error).message); }
@@ -54,6 +59,7 @@ export function Layout() {
             <summary>Demo tools</summary>
             <div className="demo-tools-panel">
               <p>Saved in this browser. No background notifications.</p>
+              <p>Untouched examples refresh daily in real time.</p>
               <p>{displayed.toFormat('dd LLL yyyy, HH:mm')} EAT</p>
               <div className="demo-controls">
                 <button onClick={() => safe(() => advance(1))}>+1 hour</button>
@@ -65,7 +71,7 @@ export function Layout() {
           </details>
         </header>
         {error && <div className="global-error" role="alert">{error}</div>}
-        <main id="main-content" ref={main} tabIndex={-1} className="main-content"><Outlet context={{ workList, setWorkList } satisfies WorkListContext} /></main>
+        <main id="main-content" ref={main} tabIndex={-1} className={`main-content${isList ? ' main-content-work-list' : ''}`}><Outlet context={{ workList, setWorkList } satisfies WorkListContext} /></main>
         <footer className="footer"><span>Placement Desk · Fictional demo</span><span>LMS status is recorded manually</span></footer>
       </div>
       <nav className="mobile-nav" aria-label="Main navigation">{navigation}</nav>

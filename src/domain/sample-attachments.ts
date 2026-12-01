@@ -1,0 +1,47 @@
+export const sampleCV = { id: 'sample-cv', name: 'fictional-cv.txt' };
+export const sampleVideo = { id: 'sample-video', name: 'fictional-video.webm' };
+
+const sampleCVText = `Fictional CV — Mahi 07
+Demonstration only. No real personal information.
+
+Experience: sample hospitality placement.
+Skills: housekeeping, teamwork, and guest services.
+`;
+
+const sampleVideoData = `
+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
+AACjmIEB9AARAgAHELwAGAAYWC/0AAiAgQAAAA==
+`;
+
+export function isSampleAttachment(id: string) {
+  return id === sampleCV.id || id === sampleVideo.id;
+}
+
+export function readSampleAttachment(id: string) {
+  if (id === sampleCV.id) return new Blob([sampleCVText], { type: 'text/plain' });
+  if (id === sampleVideo.id) return new Blob([Uint8Array.from(atob(sampleVideoData), character => character.charCodeAt(0))], { type: 'video/webm' });
+}

@@ -4,7 +4,8 @@ export function emptyCase(now = new Date().toISOString()): PlacementCase {
   return {
     id: crypto.randomUUID(), number: 1, workerId: '', employerType: 'individual', employer: '', assignee: '', destination: '', selectedDate: null,
     cvStatus: 'not_submitted', cvSubmittedDate: null, cvDecisionDate: null, interviewStatus: 'not_scheduled', interviewDate: null,
-    contractReceived: false, contractDate: null, lmsId: '', lmsStatus: 'NOT RECORDED', visaDate: null, visaExpiry: null,
+    cvAttachment: null, videoAttachment: null, videoSentTo: '', videoSentDate: null,
+    contractSignedDate: null, contractReceived: false, contractDate: null, lmsId: '', lmsStatus: 'NOT RECORDED', visaDate: null, visaStampedDate: null, visaExpiry: null,
     bookings: [], lifecycle: 'active', notes: '', createdAt: now, updatedAt: now,
   };
 }
@@ -17,12 +18,14 @@ export function saveCase(data: DemoDataset, worker: Worker, draft: PlacementCase
   const oldCase = data.cases.find(placement => placement.id === draft.id);
   const oldWorker = data.workers.find(candidate => candidate.id === worker.id);
   const savedWorker = { ...worker, name: worker.name.trim(), passport: normalizePassport(worker.passport), recruiter: worker.recruiter.trim() };
-  const placement = { ...draft, workerId: savedWorker.id, number: oldCase?.number ?? Math.max(0, ...data.cases.map(candidate => candidate.number)) + 1, updatedAt: at };
+  const placement = { ...draft, videoSentTo: draft.videoSentTo.trim(), workerId: savedWorker.id, number: oldCase?.number ?? Math.max(0, ...data.cases.map(candidate => candidate.number)) + 1, updatedAt: at };
   const changes: { field: string; before: string; after: string }[] = [];
   if (oldCase) {
     for (const field of Object.keys(placement) as (keyof PlacementCase)[]) {
       if (field === 'updatedAt' || field === 'bookings') continue;
-      if (JSON.stringify(oldCase[field]) !== JSON.stringify(placement[field])) changes.push({ field, before: String(oldCase[field] ?? 'Not recorded'), after: String(placement[field] ?? 'Not recorded') });
+      if (JSON.stringify(oldCase[field]) === JSON.stringify(placement[field])) continue;
+      if (field === 'cvAttachment' || field === 'videoAttachment') changes.push({ field, before: oldCase[field]?.name ?? 'Not recorded', after: placement[field]?.name ?? 'Not recorded' });
+      else changes.push({ field, before: String(oldCase[field] ?? 'Not recorded'), after: String(placement[field] ?? 'Not recorded') });
     }
     if (JSON.stringify(oldCase.bookings) !== JSON.stringify(placement.bookings)) changes.push({ field: 'bookings', before: bookingSummary(currentBooking(oldCase)), after: bookingSummary(currentBooking(placement)) });
   }

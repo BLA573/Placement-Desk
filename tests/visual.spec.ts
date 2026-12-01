@@ -4,22 +4,66 @@ test('desktop/mobile presentation, runtime errors, and sensitive asset exclusion
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.clock.install({ time: new Date('2026-11-24T09:00:00Z') });
-  await page.setViewportSize({ width: 1440, height: 1080 });
+  await page.setViewportSize({ width: 1280, height: 640 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Work list', exact: true })).toBeVisible();
   await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('link', { name: 'Add placement', exact: true })).toHaveCSS('background-color', 'rgb(49, 89, 223)');
-  await expect(page.getByRole('list', { name: 'Placement results' })).toBeVisible();
+  const filters = page.getByRole('group', { name: 'Placement filters' });
+  const moreOptions = filters.getByRole('button', { name: 'More options', exact: true });
+  await expect(filters.getByRole('button', { name: 'All placements', exact: true }).getByText('60', { exact: true })).toBeVisible();
+  await expect(moreOptions).toHaveAttribute('aria-expanded', 'false');
+  const placements = page.getByRole('region', { name: 'Placements', exact: true });
+  await expect(placements.getByRole('link', { name: /reminders/i })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Reminders', exact: true })).toBeVisible();
+  const rows = page.getByRole('list', { name: 'Placement results' }).getByRole('listitem');
+  await expect(rows).toHaveCount(60);
+  await expect(rows.nth(11)).toBeInViewport({ ratio: 1 });
+  await expect(placements.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0);
+  expect(await rows.evaluateAll(items => Math.max(...items.map(item => item.getBoundingClientRect().height)))).toBeLessThanOrEqual(40);
+  const critical = rows.getByText('Critical', { exact: true });
+  await expect(critical).toHaveCount(5);
+  await expect(critical.first()).toHaveCSS('background-color', 'rgb(204, 41, 64)');
+  await expect(rows.getByText('Warning', { exact: true }).first()).toBeInViewport({ ratio: 1 });
+  await expect(rows.getByText('Info', { exact: true }).first()).toBeInViewport({ ratio: 1 });
+  const process = rows.first().getByRole('link', { name: /^Process / });
+  const view = rows.first().getByRole('link', { name: /^View / });
+  await expect(process).toBeInViewport({ ratio: 1 });
+  await expect(process).toHaveCSS('background-color', 'rgb(238, 242, 255)');
+  await expect(view).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('table')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Export CSV' })).toBeHidden();
   await expect(page.getByRole('button', { name: '+1 day' })).toBeHidden();
   await expect(page.locator('.mobile-nav')).not.toBeVisible();
-  await page.screenshot({ path: '/tmp/placement-desk-work-list.png', fullPage: true });
+  await page.screenshot({ path: '/tmp/placement-desk-work-list.png' });
+  await page.setViewportSize({ width: 1920, height: 960 });
+  await expect(rows.nth(19)).toBeInViewport({ ratio: 1 });
+  const gutters = await placements.evaluate(panel => {
+    const bounds = panel.getBoundingClientRect();
+    const workspace = panel.closest('.main-shell')!.getBoundingClientRect();
+    return [bounds.left - workspace.left, workspace.right - bounds.right];
+  });
+  expect(gutters).toEqual([16, 16]);
+  const columns = page.locator('.work-list-labels > span');
+  await expect(columns).toHaveText(['Worker', 'Priority', 'Next step', 'Reason', 'Due date', 'Flight', 'Actions']);
+  const gaps = await columns.evaluateAll(labels => {
+    const bounds = labels.map(label => label.getBoundingClientRect());
+    return bounds.slice(1).map((column, index) => Math.round(column.left - bounds[index].right));
+  });
+  expect(gaps).toEqual([16, 16, 16, 16, 16, 16]);
+  await page.screenshot({ path: '/tmp/placement-desk-work-list-wide.png' });
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows.last().getByRole('link', { name: /^View / })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 640 });
   await page.goto('/cases');
   await expect(page.getByRole('heading', { name: 'Work list', exact: true })).toBeVisible();
-  await page.getByText('More options', { exact: true }).click();
+  await moreOptions.press('Enter');
+  await expect(moreOptions).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('button', { name: 'Detailed table' }).click();
-  await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(13);
+  await expect(placements.getByRole('button', { name: 'Next', exact: true })).toBeVisible();
+  await moreOptions.click();
+  await expect(page.getByRole('button', { name: 'Export CSV' })).toBeHidden();
   await page.getByRole('textbox', { name: 'Search placements' }).focus();
   await expect(page.locator('.search-field')).toHaveCSS('outline-style', 'solid');
   await page.getByRole('textbox', { name: 'Search placements' }).blur();
@@ -39,8 +83,10 @@ test('desktop/mobile presentation, runtime errors, and sensitive asset exclusion
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Work list', exact: true })).toBeVisible();
   await expect(page.locator('.sidebar')).not.toBeVisible();
+  await expect(view).toBeInViewport({ ratio: 1 });
+  expect(await filters.getByRole('button').evaluateAll(buttons => new Set(buttons.map(button => button.getBoundingClientRect().top)).size)).toBe(1);
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCSS('position', 'fixed');
-  await page.screenshot({ path: '/tmp/placement-desk-mobile.png', fullPage: true });
+  await page.screenshot({ path: '/tmp/placement-desk-mobile.png' });
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Reminders', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Reminders', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -53,14 +99,14 @@ test('all redesigned screens fit mobile widths with reachable bottom navigation'
   await page.clock.install({ time: new Date('2026-11-24T09:00:00Z') });
   for (const width of [320, 390, 700]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const route of ['/cases', '/cases/new', '/cases/new/documents', '/cases/case-1', '/cases/case-1/edit?section=travel', '/reminders']) {
+    for (const route of ['/cases', '/cases/new', '/cases/new/documents', '/cases/case-7', '/cases/case-1/edit?section=travel', '/cases/case-7/edit?section=paperwork', '/reminders']) {
       await page.goto(route);
       await expect(page.locator('h1')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${route} should fit ${width}px`).toBe(true);
       const navigation = page.getByRole('navigation', { name: 'Main navigation' });
       await expect(navigation).toBeVisible();
       await expect(navigation.getByRole('link', { name: 'Work list', exact: true })).toBeInViewport();
-      if (width === 390) await page.screenshot({ path: `/tmp/placement-desk-${route.replace(/[^a-z0-9-]/g, '-')}-mobile.png`, fullPage: true });
+      if (width === 390) await page.screenshot({ path: `/tmp/placement-desk-${route.replace(/[^a-z0-9-]/g, '-')}-mobile.png`, fullPage: route !== '/cases' });
     }
   }
 });
