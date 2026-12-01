@@ -30,7 +30,7 @@ test('real on-device OCR creates a reviewed case without uploading or storing so
   });
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/cases/new');
-  await page.getByRole('link', { name: 'Start with documents' }).click();
+  await page.getByRole('link', { name: 'Fill from a photo' }).click();
   const initial = await stored(page);
   await page.getByRole('button', { name: 'Try fictional photos' }).click();
   await expect(page.getByText('2 photos reviewed')).toBeVisible({ timeout: 60_000 });
@@ -38,13 +38,13 @@ test('real on-device OCR creates a reviewed case without uploading or storing so
   await expect(page.getByLabel('Passport number', { exact: true })).toHaveValue('DEMO-7842');
   await expect(page.getByLabel('Visa expiry', { exact: true })).toHaveValue('2030-11-26');
   await expect(page.getByLabel('Employer type')).toHaveValue('');
-  await expect(page.getByRole('button', { name: 'Create case' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save placement' })).toBeDisabled();
   await page.getByRole('button', { name: 'Photo 1', exact: true }).first().click();
   await expect(page.getByAltText('Photo 1 submitted for comparison')).toBeVisible();
   expect(await stored(page)).toEqual(initial);
   await page.getByLabel('Employer type').selectOption('company');
   await expect(page.getByRole('checkbox', { name: /^I checked / })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Create case' }).click();
+  await page.getByRole('button', { name: 'Save placement' }).click();
   await expect(page.getByRole('heading', { name: 'Hana Example' })).toBeVisible();
   const final = await stored(page);
   expect(final.cases.at(-1)).toMatchObject({ visaExpiry: '2030-11-26', visaDate: null, employerType: 'company', interviewStatus: 'not_scheduled' });
@@ -66,14 +66,14 @@ test('a passport can start a case; a later matching visa updates only that case'
   await expect(page.getByLabel('Worker name', { exact: true })).toHaveValue('Mina Example');
   await expect(page.getByLabel('Visa expiry', { exact: true })).toHaveValue('');
   await page.getByLabel('Employer type').selectOption('individual'); await confirmChecks(page);
-  await page.getByRole('button', { name: 'Create case' }).click();
+  await page.getByRole('button', { name: 'Save placement' }).click();
   await page.getByRole('link', { name: 'Add documents' }).click();
   const first = await stored(page);
   await picker.setInputFiles(await fixture(page, ['VISA', printed[0], 'Passport number: DEMO-1111', 'Valid until: 2031-08-17']));
   await expect(page.getByText(/holder details conflict/)).toBeVisible({ timeout: 45_000 });
   await expect(page.getByLabel('Visa expiry', { exact: true })).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
-  await page.getByRole('link', { name: 'Back to case' }).click();
+  await page.getByRole('link', { name: 'Back to placement' }).click();
   expect(await stored(page)).toEqual(first);
   await page.getByRole('link', { name: 'Add documents' }).click();
   await picker.setInputFiles(await fixture(page, ['VISA', ...printed, 'Valid until: 2031-08-17']));
@@ -98,7 +98,7 @@ test('an unsupported file can be skipped without affecting the case or the other
   await page.getByRole('button', { name: 'Skip Photo 2' }).click();
   await expect(page.getByLabel('Worker name', { exact: true })).toHaveValue('Mina Example');
   await page.getByRole('link', { name: 'Enter manually instead' }).click();
-  await expect(page.getByLabel('Worker name *')).toBeVisible();
+  await expect(page.getByLabel('Worker name', { exact: true })).toBeVisible();
   expect(await stored(page)).toEqual(before);
 });
 

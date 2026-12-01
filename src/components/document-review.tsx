@@ -79,6 +79,6 @@ export function DocumentReview({ pages, busy, caseId, baseline, originalRoute }:
     {!baseline && <div className="form-field intake-field"><label htmlFor="intake-route">Employer type</label><select id="intake-route" value={route} onChange={event => setRoute(event.target.value as typeof route)}><option value="">Choose employer type</option><option value="individual">Individual employer · CV approval</option><option value="company">Company · interview</option></select></div>}
     {baseline && !changed && <p className="intake-hint">No changes to apply.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="intake-save"><Button type="submit" disabled={!ready}>{baseline ? 'Apply changes' : 'Create case'}</Button></div>
+    <div className="intake-save"><Button type="submit" disabled={!ready}>{baseline ? 'Apply changes' : 'Save placement'}</Button></div>
   </form>;
 }

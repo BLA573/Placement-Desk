@@ -1,96 +1,162 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-24T09:00:00Z') });
 });
 
-test('individual case works from creation through refresh and explicit departure', async ({ page }) => {
+test('quick creation, focused updates, refresh, and explicit departure', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'New case', exact: true }).click();
-  await page.getByLabel('Worker name *').fill('Demo Presentation Worker');
-  await page.getByLabel('Passport / reference').fill('DEMO-PITCH');
-  await page.getByLabel('Destination', { exact: true }).selectOption('JED');
-  await page.getByRole('button', { name: /Workflow/ }).click();
-  await page.getByLabel('CV status').selectOption('approved');
-  await page.getByLabel('Contract received / dropped').selectOption('yes');
-  await page.getByLabel('LMS / LMIS status').selectOption('IMPORTED');
-  await page.getByRole('button', { name: /Visa & travel/ }).click();
-  await page.getByLabel('Visa expiry date').fill('2027-01-01');
-  await page.getByLabel('A ticket / departure is recorded').check();
-  await page.getByLabel('Departure date', { exact: true }).fill('2026-11-01');
-  await page.getByLabel('Departure time', { exact: true }).fill('10:00');
-  await page.getByRole('button', { name: /Review/ }).click();
-  await page.getByRole('button', { name: 'Create case' }).click();
+  await expect(page.getByRole('heading', { name: 'Work list', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Add placement', exact: true }).click();
+  await page.getByLabel('Worker name').fill('Demo Presentation Worker');
+  await page.getByLabel('Passport or reference (optional)').fill('DEMO-PITCH');
+  await page.getByRole('radio', { name: 'Individual' }).check();
+  await page.getByRole('button', { name: 'Save placement' }).click();
   await expect(page.getByRole('heading', { name: 'Demo Presentation Worker' })).toBeVisible();
-  await expect(page.getByText('Confirm departure outcome', { exact: true }).first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Update CV status' }).click();
+  await expect(page).toHaveURL(/section=paperwork$/);
+  await page.getByLabel('CV status').selectOption('approved');
+  await page.getByLabel('Contract received', { exact: true }).selectOption('yes');
+  await page.getByLabel('LMS status').selectOption('IMPORTED');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await page.getByRole('link', { name: 'Update visa' }).click();
+  await page.getByLabel('Visa expiry date').fill('2027-01-01');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('link', { name: 'Add flight' }).click();
+  await page.getByLabel('Departure date', { exact: true }).fill('2026-11-01');
+  await page.getByLabel('Departure time (optional)').fill('10:00');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('heading', { name: 'Confirm departure outcome', exact: true })).toBeVisible();
+
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Demo Presentation Worker' })).toBeVisible();
-  await expect(page.getByText('IMPORTED', { exact: false }).first()).toBeVisible();
-  page.on('dialog', dialog => dialog.accept());
+  await expect(page.getByText('IMPORTED', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Confirm flown or missed' }).click();
+  await expect(page).toHaveURL(/#travel$/);
+  page.once('dialog', dialog => dialog.dismiss());
   await page.getByRole('button', { name: 'Confirm flown' }).click();
+  await expect(page.getByRole('heading', { name: 'Confirm departure outcome', exact: true })).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Confirm flown' }).click();
+  await expect(page.getByRole('region', { name: 'Travel' }).getByText('Departure confirmed', { exact: true })).toBeVisible();
+  await page.getByText('More details', { exact: true }).click();
   await expect(page.getByText('Departure explicitly confirmed')).toBeVisible();
-  await expect(page.getByText('Departure confirmed', { exact: true }).first()).toBeVisible();
 });
 
-test('company route, worker reuse, filters, and CSV export', async ({ page }) => {
+test('company route, worker reuse, advanced filters, and filtered CSV export', async ({ page }) => {
   await page.goto('/cases/new');
-  await page.getByLabel('Worker name *').fill('Demo Repeat');
-  await page.getByLabel('Passport / reference').fill('DEMO-0001');
-  await expect(page.getByText('Matching passport:', { exact: false })).toBeVisible();
+  await page.getByLabel('Worker name').fill('Demo Repeat');
+  await page.getByLabel('Passport or reference (optional)').fill('DEMO-0001');
+  await expect(page.getByText('Matching passport: Demo Hana 01')).toBeVisible();
   await page.getByRole('button', { name: 'Reuse existing worker' }).click();
-  await page.getByLabel('Employer type *').selectOption('company');
-  await page.getByRole('button', { name: /Workflow/ }).click();
+  await page.getByRole('radio', { name: 'Company' }).check();
+  await page.getByRole('button', { name: 'Save placement' }).click();
+  await expect(page.getByRole('heading', { name: 'Demo Hana 01' })).toBeVisible();
+  await page.getByRole('link', { name: 'Update interview' }).click();
   await expect(page.getByLabel('CV status')).toHaveCount(0);
   await page.getByLabel('Interview status').selectOption('passed');
-  await page.getByRole('button', { name: /Review/ }).click();
-  await page.getByRole('button', { name: 'Create case' }).click();
-  await expect(page.getByRole('heading', { name: 'Demo Hana 01' })).toBeVisible();
-  await page.goto('/cases');
-  await page.getByRole('textbox', { name: 'Search cases' }).fill('DEMO-0001');
-  await expect(page.getByRole('table').getByRole('link', { name: 'Demo Hana 01', exact: false })).toHaveCount(3);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await page.getByRole('link', { name: 'Back to work list' }).click();
+  const search = page.getByRole('textbox', { name: 'Search placements' });
+  await search.fill('DEMO-0001');
+  await expect(page.getByRole('list', { name: 'Placement results' }).getByRole('link', { name: /Demo Hana 01/ })).toHaveCount(3);
+  await page.getByText('More options', { exact: true }).click();
+  await page.getByLabel('Employer filter').selectOption('company');
+  await page.getByRole('button', { name: 'Detailed table' }).click();
+  const table = page.getByRole('table');
+  await expect(table.getByRole('link', { name: /Demo Hana 01/ })).toHaveCount(2);
+  await table.getByRole('link', { name: /Demo Hana 01/ }).first().click();
+  await page.getByRole('link', { name: 'Back to work list' }).click();
+  await expect(search).toHaveValue('DEMO-0001');
+  await expect(table.getByRole('link', { name: /Demo Hana 01/ })).toHaveCount(2);
+  await page.getByText('More options · Filters applied', { exact: true }).click();
+  await expect(page.getByLabel('Employer filter')).toHaveValue('company');
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export CSV' }).click();
-  expect((await downloading).suggestedFilename()).toContain('fictional-placement-demo');
+  const download = await downloading;
+  expect(download.suggestedFilename()).toContain('fictional-placement-demo');
+  const contents = await readFile(await download.path(), 'utf8');
+  expect(contents.split('\r\n')).toHaveLength(3);
+  expect(contents.match(/Demo Hana 01/g)).toHaveLength(2);
 });
 
-test('clock advances, reminders acknowledge without resolving, and rebook preserves history', async ({ page }) => {
-  await page.goto('/cases/case-11');
-  await expect(page.getByText('Missed flight needs rebooking', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Change / rebook' }).click();
-  await page.getByRole('button', { name: /Visa & travel/ }).click();
-  await page.getByLabel('Departure date', { exact: true }).fill('2026-12-01');
-  await page.getByLabel('Departure time', { exact: true }).fill('12:00');
-  await page.getByRole('button', { name: /Review/ }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('superseded', { exact: true })).toBeVisible();
-  await expect(page.getByText('missed', { exact: true })).toBeVisible();
-  await expect(page.getByText('Missed flight needs rebooking', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '+1 day' }).click();
-  await expect(page.getByText('Simulated time', { exact: false })).toBeVisible();
-  await page.reload();
-  await expect(page.getByText('Simulated time', { exact: false })).toBeVisible();
-  await page.goto('/reminders');
-  const first = page.locator('.reminder-card').first();
-  const title = await first.locator('h3').textContent();
-  await first.getByRole('button', { name: 'Acknowledge' }).click();
-  const same = page.locator('.reminder-card').filter({ has: page.getByRole('heading', { name: title!, exact: true }) }).first();
-  await expect(same.getByText('Seen', { exact: true })).toBeVisible();
-  await expect(same.getByRole('link', { name: 'Open case' })).toBeVisible();
-});
-
-test('invalid storage recovery and mobile navigation', async ({ page }) => {
+test('keyboard search stays in context and a visa reminder opens the right editor', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  const search = page.getByRole('textbox', { name: 'Search placements' });
+  await search.fill('Demo Liya 08');
+  await search.press('Tab');
+  await expect(page.getByRole('button', { name: 'All placements' })).toBeFocused();
+  await page.getByRole('link', { name: /Demo Liya 08.*#008/ }).press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.getByRole('link', { name: 'Enter expiry date' }).click();
+  await expect(page).toHaveURL(/section=visa$/);
+  await page.getByLabel('Visa expiry date').fill('2027-01-04');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('region', { name: 'Visa', exact: true }).getByText('04 Jan 2027')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to work list' }).click();
+  await expect(search).toHaveValue('Demo Liya 08');
+  await expect(page.getByText('Visa expiry unknown')).toHaveCount(0);
+  await search.fill('No such worker');
+  await expect(page.getByRole('heading', { name: 'No matching placements' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search and filters' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('list', { name: 'Placement results' }).getByRole('listitem')).toHaveCount(12);
+});
+
+test('date-only rebooking keeps history; seen reminders still need attention', async ({ page }) => {
+  await page.goto('/cases/case-11');
+  await expect(page.getByRole('region', { name: 'Travel' }).getByText('Missed · rebook needed')).toBeVisible();
+  await page.getByRole('link', { name: 'Change flight' }).click();
+  await page.getByLabel('Departure date', { exact: true }).fill('2026-12-01');
+  await page.getByLabel('Departure time (optional)').fill('');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('region', { name: 'Travel' }).getByText('01 Dec 2026 · Time not recorded')).toBeVisible();
+  await page.getByText('More details', { exact: true }).click();
+  await expect(page.getByText('Superseded · Missed')).toBeVisible();
+  await expect(page.getByText('Missed flight needs rebooking', { exact: true })).toHaveCount(0);
+
+  await expect(page.getByRole('button', { name: '+1 day' })).toBeHidden();
+  await page.getByText('Demo tools', { exact: true }).click();
+  await page.getByRole('button', { name: '+1 day' }).click();
+  await expect(page.getByText(/Simulated time/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Simulated time/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '+1 day' })).toBeHidden();
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await navigation.getByRole('link', { name: 'Reminders' }).click();
+  const first = page.locator('.reminder-card').first();
+  const path = await first.getByRole('link', { name: 'Open placement' }).getAttribute('href');
+  await first.getByRole('button', { name: 'Mark as seen' }).click();
+  await expect(first.getByText('Seen', { exact: true })).toBeVisible();
+  await navigation.getByRole('link', { name: 'Work list' }).click();
+  await page.getByRole('button', { name: 'Needs attention' }).click();
+  await expect(page.getByRole('list', { name: 'Placement results' }).locator(`a[href="${path}"]`)).toBeVisible();
+});
+
+test('invalid storage recovery, mobile navigation, and legacy edit links', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Work list', exact: true })).toBeVisible();
   await page.evaluate(() => localStorage.setItem('recruitment-tracker.demo.v1', '{broken'));
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Let’s recover your demo' })).toBeVisible();
-  page.on('dialog', dialog => dialog.accept());
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Reset fictional data' }).click();
-  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
-  await page.getByRole('navigation').getByRole('link', { name: /Cases/ }).click();
-  await expect(page.getByRole('heading', { name: 'Cases', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Work list', exact: true })).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Reminders' }).click();
+  await expect(page.getByRole('heading', { name: 'Reminders', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto('/cases/case-1/edit');
+  await expect(page.getByRole('heading', { name: 'Update placement' })).toBeVisible();
+  await page.getByRole('link', { name: /Placement details/ }).click();
+  await page.getByLabel('Destination').selectOption('MED');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Individual employer · MED')).toBeVisible();
   await page.goto('/cases/does-not-exist');
-  await expect(page.getByRole('heading', { name: 'This page isn’t in the workspace.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });

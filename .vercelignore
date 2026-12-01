@@ -1,0 +1,18 @@
+/*
+!/.vercelignore
+!/index.html
+!/package.json
+!/package-lock.json
+!/playwright.config.ts
+!/tsconfig.json
+!/vercel.json
+!/vite.config.ts
+!/scripts/
+!/src/
+!/tests/
+.env*
+*.crt
+*.pem
+*.key
+*.zip
+Pasted image.png

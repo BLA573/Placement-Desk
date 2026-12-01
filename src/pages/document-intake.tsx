@@ -35,8 +35,8 @@ function Session({ existing, worker }: { existing?: PlacementCase; worker?: Work
     if (files.length) void add(files, replace);
   };
   return <>
-    <Link className="back-link" to={back}><ArrowLeft /> {existing ? 'Back to case' : 'Back to new case'}</Link>
-    <PageHeading eyebrow={existing ? `Placement #${existing.number} · ${start.baseline?.name}` : 'New placement'} title={existing ? 'Add documents' : 'Start with documents'} description="Read one worker’s passport and visa photos. Review the printed details before saving." />
+    <Link className="back-link" to={back}><ArrowLeft /> {existing ? 'Back to placement' : 'Back to manual form'}</Link>
+    <PageHeading eyebrow={existing ? `Placement #${existing.number} · ${start.baseline?.name}` : 'New placement'} title={existing ? 'Add documents' : 'Fill from a photo'} description="Read one worker’s passport and visa photos. Review the printed details before saving." />
     <div className="intake-layout">
       <section className="panel intake-photos" aria-labelledby="photos-title">
         <div className="intake-heading"><h2 id="photos-title">Document photos</h2><p>Use fictional documents only. Choose one clear page per photo, with English labels and Latin-script names.</p></div>

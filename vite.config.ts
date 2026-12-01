@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { localOcrAssets } from './scripts/ocr-assets';
 
 export default defineConfig({
+  publicDir: false,
   plugins: [react(), tailwindcss(), localOcrAssets()],
   server: {
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/Pasted image.png', '**/implementation-plan.md', '**/implemetatation_plane.md'] },

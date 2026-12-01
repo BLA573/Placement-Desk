@@ -1,10 +1,11 @@
-import { ArrowLeft, Camera, Check, Circle, Clock3, FileCheck2, Pencil, Plane, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowLeft, Camera } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { useState } from 'react';
 import { useDemo } from '../store';
+import { changeLifecycle, recordFlightOutcome } from '../domain/actions';
+import { currentBooking, label, type PlacementCase, type Reminder } from '../domain/model';
 import { caseWarnings, deriveCase, formatDate } from '../domain/rules';
-import { changeLifecycle, recordFlightOutcome, saveCase } from '../domain/actions';
-import { label, type PlacementCase } from '../domain/model';
+import { editPlacementPath, placementNumber } from '../lib/placement';
 import { Badge, PageHeading, ReminderCard } from '../components/shared';
 import { Button } from '../components/ui/button';
 import { NotFound } from './not-found';
@@ -15,18 +16,163 @@ export function CaseProfile() {
   const [error, setError] = useState('');
   const placement = data.cases.find(candidate => candidate.id === caseId);
   if (!placement) return <NotFound />;
+
   const worker = data.workers.find(candidate => candidate.id === placement.workerId)!;
   const derived = deriveCase(placement, now);
-  const warnings = caseWarnings(placement, now);
+  const { booking } = derived;
   const caseReminders = reminders.filter(reminder => reminder.caseId === placement.id);
-  const safe = (action: () => void) => { try { action(); setError(''); } catch (failure) { setError((failure as Error).message); } };
-  const update = (values: Partial<PlacementCase>) => safe(() => commit(current => saveCase(current, current.workers.find(candidate => candidate.id === worker.id)!, { ...current.cases.find(candidate => candidate.id === placement.id)!, ...values })));
-  const milestone = (complete: boolean, title: string, detail: string) => <div className={`milestone ${complete ? 'complete' : ''}`}><span>{complete ? <Check size={16} /> : <Circle size={14} />}</span><div><strong>{title}</strong><small>{detail}</small></div></div>;
-  return <><Link className="back-link" to="/cases"><ArrowLeft size={15} /> All cases</Link><PageHeading eyebrow={`Placement #${String(placement.number).padStart(3, '0')} · ${placement.employerType === 'company' ? 'Company' : 'Individual'} employer`} title={worker.name} description={`${worker.passport || 'Passport not recorded'} · ${worker.recruiter || 'Reference not recorded'} · ${placement.destination || 'Destination unknown'}`} actions={<><Badge className={placement.lifecycle === 'completed' ? 'badge-success' : ''}>{placement.lifecycle}</Badge><Button variant="outline" asChild><Link to={`/cases/${placement.id}/documents`}><Camera /> Add documents</Link></Button><Button variant="outline" asChild><Link to={`/cases/${placement.id}/edit`}><Pencil size={16} /> Edit case</Link></Button></>} />{error && <p role="alert" className="global-error">{error}</p>}
-    <section className="profile-metrics"><div className="panel profile-metric"><ShieldCheck size={20} /><small>Visa deadline</small><strong>{derived.visaText}</strong><span>{formatDate(placement.visaExpiry)}</span></div><div className="panel profile-metric"><Plane size={20} /><small>Departure</small><strong>{derived.flightText}</strong><span>{derived.booking ? `${formatDate(derived.booking.departureAt || derived.booking.departureDate, derived.booking.zone)} · ${derived.booking.zone}` : 'Enter a ticket to start the countdown'}</span></div><div className="panel profile-metric"><Clock3 size={20} /><small>Selection / visa age</small><strong>{derived.selectedAge ?? '—'}d / {derived.visaAge ?? '—'}d</strong><span>Separate clocks. Neither determines expiry.</span></div></section>
-    <div className="profile-grid"><div className="profile-main"><section className="panel"><div className="panel-heading"><div><h2>Placement checklist</h2><p>Independent milestones, not an enforced sequence.</p></div><FileCheck2 size={19} /></div><div className="milestones">{milestone(derived.approvalComplete, placement.employerType === 'individual' ? 'CV approval' : 'Company interview', label(placement.employerType === 'individual' ? placement.cvStatus : placement.interviewStatus))}{milestone(placement.contractReceived, 'Contract received / dropped', placement.contractReceived ? formatDate(placement.contractDate) : 'Not recorded')}{milestone(placement.lmsStatus !== 'NOT RECORDED', 'External LMS update', `${placement.lmsStatus}${placement.lmsId ? ` · ${placement.lmsId}` : ''}`)}{milestone(!!placement.visaExpiry, 'Visa expiry recorded', formatDate(placement.visaExpiry))}{milestone(!!derived.booking, 'Ticket recorded', derived.flightText)}</div>{placement.lifecycle === 'active' && <div className="quick-actions">{!derived.approvalComplete && <><Button variant="outline" size="sm" onClick={() => update(placement.employerType === 'individual' ? { cvStatus: 'submitted' } : { interviewStatus: 'scheduled' })}>{placement.employerType === 'individual' ? 'Record CV submitted' : 'Record interview scheduled'}</Button><Button variant="outline" size="sm" onClick={() => update(placement.employerType === 'individual' ? { cvStatus: 'approved' } : { interviewStatus: 'passed' })}>{placement.employerType === 'individual' ? 'Record CV approved' : 'Record interview passed'}</Button></>}{!placement.contractReceived && <Button variant="outline" size="sm" onClick={() => update({ contractReceived: true })}>Record contract received</Button>}</div>}<div className="panel-note">Quick actions do not invent business dates. Use Edit case to enter known submission, decision, or contract dates.</div></section>
-    <section className="panel"><div className="panel-heading"><div><h2>Travel plan</h2><p>Departure outcomes are confirmed by staff.</p></div><Button variant="outline" size="sm" asChild><Link to={`/cases/${placement.id}/edit`}>{derived.booking ? 'Change / rebook' : 'Add ticket'}</Link></Button></div>{placement.bookings.length ? <div className="booking-list">{[...placement.bookings].reverse().map(booking => <div className="booking-item" key={booking.id}><div><strong>{booking.airport} → {placement.destination || 'Unknown'}</strong><Badge>{booking.state}</Badge><Badge severity={booking.outcome === 'missed' ? 'critical' : null}>{booking.outcome}</Badge></div><p>{formatDate(booking.departureAt || booking.departureDate, booking.zone)} · {booking.zone}{booking.departureDate && ' · time not recorded'}</p></div>)}</div> : <div className="panel-body muted">No ticket information recorded.</div>}{derived.booking && placement.lifecycle === 'active' && <div className="quick-actions"><Button size="sm" onClick={() => { if (window.confirm('Confirm staff have verified that this worker actually departed? A passed ticket time alone is not proof.')) safe(() => commit(current => recordFlightOutcome(current, placement.id, 'flown'))); }}><Check size={15} /> Confirm flown</Button><Button variant="outline" size="sm" onClick={() => { if (window.confirm('Confirm staff have verified the flight was missed?')) safe(() => commit(current => recordFlightOutcome(current, placement.id, 'missed'))); }}>Record missed</Button></div>}</section>
-    {warnings.length > 0 && <section className="warning-box"><strong><TriangleAlert size={17} /> Information to verify</strong><ul>{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></section>}{caseReminders.length > 0 && <section className="panel"><div className="panel-heading"><h2>Case reminders</h2></div>{caseReminders.map(reminder => <ReminderCard key={reminder.id} reminder={reminder} />)}</section>}</div>
-    <aside className="profile-side"><section className="panel"><div className="panel-heading"><h2>Case details</h2></div><dl className="details-list"><div><dt>Employer</dt><dd>{placement.employer || 'Not recorded'}</dd></div><div><dt>Assignee</dt><dd>{placement.assignee || 'Not recorded'}</dd></div><div><dt>Selected</dt><dd>{formatDate(placement.selectedDate)}</dd></div><div><dt>Visa date</dt><dd>{formatDate(placement.visaDate)}</dd></div><div><dt>CV submitted</dt><dd>{formatDate(placement.cvSubmittedDate)}</dd></div><div><dt>CV decision</dt><dd>{formatDate(placement.cvDecisionDate)}</dd></div><div><dt>Interview</dt><dd>{formatDate(placement.interviewDate)}</dd></div></dl></section><section className="panel"><div className="panel-heading"><h2>Notes</h2></div><p className="panel-body notes">{placement.notes || 'No notes yet.'}</p></section><section className="panel"><div className="panel-heading"><h2>Activity timeline</h2></div><div className="timeline">{data.events.filter(event => event.caseId === placement.id).slice().reverse().map(event => <div className="timeline-event" key={event.id}><span /><strong>{event.action}</strong><small>{formatDate(event.at)} · EAT · {event.actor}</small>{event.changes.map((change, index) => <p key={`${change.field}-${index}`}><b>{label(change.field)}</b>: {change.before} → {change.after}</p>)}</div>)}</div><div className="panel-note">Local demo history—not a production audit log.</div></section><div className="case-lifecycle">{placement.lifecycle === 'active' ? <Button variant="ghost" size="sm" onClick={() => { if (window.confirm('Cancel this case and suppress operational reminders?')) safe(() => commit(current => changeLifecycle(current, placement.id, 'cancelled'))); }}>Cancel case</Button> : <Button variant="outline" size="sm" onClick={() => { if (window.confirm('Reopen this case? Previous completed/cancelled bookings stay in history; add a new booking if needed.')) safe(() => commit(current => changeLifecycle(current, placement.id, 'active'))); }}>Reopen case</Button>}</div></aside></div>
+  const events = data.events.filter(event => event.caseId === placement.id).reverse();
+  const warnings = caseWarnings(placement, now);
+  const earlierBookings = placement.bookings.filter(candidate => candidate.id !== booking?.id).reverse();
+  const company = placement.employerType === 'company';
+  const safe = (action: () => void) => {
+    try { action(); setError(''); } catch (failure) { setError((failure as Error).message); }
+  };
+  const recordOutcome = (outcome: 'flown' | 'missed') => {
+    const message = outcome === 'flown'
+      ? 'Confirm the worker actually flew? A passed departure time alone is not proof.'
+      : 'Confirm that staff verified the flight was missed?';
+    if (window.confirm(message)) safe(() => commit(current => {
+      const latest = current.cases.find(candidate => candidate.id === placement.id);
+      if (!latest || currentBooking(latest)?.id !== booking?.id) throw new Error('The booking changed. Review the current flight before confirming.');
+      return recordFlightOutcome(current, placement.id, outcome);
+    }));
+  };
+
+  return <>
+    <Link className="back-link" to="/cases"><ArrowLeft aria-hidden="true" /> Back to work list</Link>
+    <PageHeading eyebrow={`Placement ${placementNumber(placement)}`} title={worker.name} description={`${company ? 'Company' : 'Individual'} employer${placement.destination ? ` · ${placement.destination}` : ''}`} actions={<Badge className={placement.lifecycle === 'completed' ? 'badge-success' : ''}>{label(placement.lifecycle)}</Badge>} />
+    {error && <p role="alert" className="global-error">{error}</p>}
+    <div className="placement-stack">
+      <NextAction placement={placement} reminder={caseReminders[0]} departurePassed={derived.departurePassed} />
+      <div className="placement-groups">
+        <PlacementGroup id="paperwork" title="Approvals and paperwork" action={<UpdateLink to={editPlacementPath(placement.id, 'paperwork')}>Update paperwork</UpdateLink>}>
+          <dl>
+            <Detail title={company ? 'Company interview' : 'CV approval'}>{label(company ? placement.interviewStatus : placement.cvStatus)}</Detail>
+            <Detail title="Contract">{placement.contractReceived ? `Received${placement.contractDate ? ` · ${formatDate(placement.contractDate)}` : ''}` : 'Not recorded'}</Detail>
+            <Detail title="LMS status">{placement.lmsStatus}{placement.lmsId && ` · ${placement.lmsId}`}</Detail>
+          </dl>
+        </PlacementGroup>
+        <PlacementGroup id="visa" title="Visa" action={<UpdateLink to={editPlacementPath(placement.id, 'visa')}>Update visa</UpdateLink>}>
+          <dl>
+            <Detail title="Issue date">{formatDate(placement.visaDate)}</Detail>
+            <Detail title="Expiry date">{formatDate(placement.visaExpiry)}</Detail>
+          </dl>
+          {placement.visaExpiry && <Badge severity={derived.visaSeverity}>{derived.visaText}</Badge>}
+          <Link className="text-link" to={`/cases/${placement.id}/documents`}><Camera aria-hidden="true" /> Add documents</Link>
+        </PlacementGroup>
+        <PlacementGroup id="travel" title="Travel" action={<UpdateLink to={editPlacementPath(placement.id, 'travel')}>{booking ? 'Change flight' : 'Add flight'}</UpdateLink>}>
+          {booking ? <>
+            <dl>
+              <Detail title="Route">{booking.airport} → {placement.destination || 'Destination not recorded'}</Detail>
+              <Detail title="Departure">{formatDate(booking.departureAt || booking.departureDate, booking.zone)}{booking.departureDate ? ' · Time not recorded' : ' · Local time'}</Detail>
+            </dl>
+            <Badge severity={derived.flightSeverity}>{derived.flightText}</Badge>
+            {placement.lifecycle === 'active' && <div className="form-inline-actions">
+              <Button variant="outline" size="sm" onClick={() => recordOutcome('flown')}>Confirm flown</Button>
+              {booking.outcome !== 'missed' && <Button variant="outline" size="sm" onClick={() => recordOutcome('missed')}>Record missed</Button>}
+            </div>}
+          </> : <p className="muted">No flight recorded.</p>}
+        </PlacementGroup>
+      </div>
+      <details className="panel placement-more">
+        <summary>More details</summary>
+        <div className="placement-more-content">
+          <section className="placement-extra">
+            <div className="placement-extra-heading"><h2>Placement details</h2><UpdateLink to={editPlacementPath(placement.id, 'details')}>Edit details</UpdateLink></div>
+            <dl>
+              <Detail title="Passport or reference">{worker.passport || 'Not recorded'}</Detail>
+              <Detail title="Recruiter">{worker.recruiter || 'Not recorded'}</Detail>
+              <Detail title="Employer">{placement.employer || 'Not recorded'}</Detail>
+              <Detail title="Assigned to">{placement.assignee || 'Not recorded'}</Detail>
+              <Detail title="Selection date">{formatDate(placement.selectedDate)}{derived.selectedAge !== null && ` · ${derived.selectedAge} days since selection`}</Detail>
+              {company ? <Detail title="Interview date">{formatDate(placement.interviewDate)}</Detail> : <>
+                <Detail title="CV submission date">{formatDate(placement.cvSubmittedDate)}</Detail>
+                <Detail title="CV decision date">{formatDate(placement.cvDecisionDate)}</Detail>
+              </>}
+            </dl>
+            <h3>Notes</h3>
+            <p className="notes">{placement.notes || 'No notes yet.'}</p>
+          </section>
+          {warnings.length > 0 && <section className="placement-extra">
+            <h2>Information to verify</h2>
+            <ul className="placement-warnings">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
+          </section>}
+          {earlierBookings.length > 0 && <section className="placement-extra">
+            <h2>Booking history</h2>
+            <ul className="placement-records" role="list">{earlierBookings.map(previous => <li key={previous.id}>
+              <strong>{previous.airport} · {formatDate(previous.departureAt || previous.departureDate, previous.zone)}</strong>
+              <p>{label(previous.state)} · {label(previous.outcome)}{previous.departureDate && ' · Time not recorded'}</p>
+            </li>)}</ul>
+          </section>}
+          {caseReminders.length > 0 && <section className="placement-extra">
+            <h2>Reminders for this placement</h2>
+            {caseReminders.map(reminder => <ReminderCard key={reminder.id} reminder={reminder} linkToPlacement={false} />)}
+          </section>}
+          <section className="placement-extra">
+            <h2>Activity history</h2>
+            <ul className="placement-records" role="list">{events.map(event => <li key={event.id}>
+              <strong>{event.action}</strong>
+              <p>{formatDate(event.at)} EAT · {event.actor}</p>
+              {event.changes.map((change, index) => <p key={`${change.field}-${index}`}>{label(change.field)}: {change.before} → {change.after}</p>)}
+            </li>)}</ul>
+            <p className="footnote">Saved in this browser, not a production audit log.</p>
+          </section>
+          <Button variant="outline" size="sm" onClick={() => {
+            const active = placement.lifecycle === 'active';
+            const message = active ? 'Cancel this placement and stop its reminders?' : 'Reopen this placement? Previous bookings stay in history.';
+            if (window.confirm(message)) safe(() => commit(current => changeLifecycle(current, placement.id, active ? 'cancelled' : 'active')));
+          }}>{placement.lifecycle === 'active' ? 'Cancel placement' : 'Reopen placement'}</Button>
+        </div>
+      </details>
+    </div>
   </>;
+}
+
+function NextAction({ placement, reminder, departurePassed }: { placement: PlacementCase; reminder?: Reminder; departurePassed: boolean }) {
+  if (!reminder) return <section className="panel next-action" aria-labelledby="next-action"><h2 id="next-action">Next action</h2><p className="muted">Nothing flagged.</p></section>;
+  const travelZone = reminder.category === 'flight' ? currentBooking(placement)?.zone : undefined;
+  return <section className={`panel next-action next-action-${reminder.severity}`} aria-labelledby="next-action">
+    <div className="next-action-copy">
+      <h2 id="next-action">Next action</h2>
+      <h3>{reminder.title} {reminder.acknowledged && <Badge>Seen</Badge>}</h3>
+      <p>{reminder.detail}</p>
+      {reminder.deadline && <p>Due date: <time dateTime={reminder.deadline}>{formatDate(reminder.deadline, travelZone)}</time></p>}
+    </div>
+    <div className="form-inline-actions">{nextActionLinks(placement, reminder, departurePassed).map(action => (
+      <Button key={action.to} variant={action.secondary ? 'outline' : 'default'} asChild>
+        {action.to.startsWith('#') ? <a href={action.to}>{action.label}</a> : <Link to={action.to}>{action.label}</Link>}
+      </Button>
+    ))}</div>
+  </section>;
+}
+
+function nextActionLinks(placement: PlacementCase, reminder: Reminder, departurePassed: boolean): { to: string; label: string; secondary?: boolean }[] {
+  switch (reminder.rule) {
+    case 'visa-unknown': return [{ to: editPlacementPath(placement.id, 'visa'), label: 'Enter expiry date' }];
+    case 'visa-deadline': return [{ to: editPlacementPath(placement.id, 'visa'), label: 'Review visa' }];
+    case 'visa-ticket-mismatch': return [{ to: editPlacementPath(placement.id, 'visa'), label: 'Review visa' }, { to: editPlacementPath(placement.id, 'travel'), label: 'Review booking', secondary: true }];
+    case 'flight':
+      if (currentBooking(placement)?.outcome === 'missed') return [{ to: editPlacementPath(placement.id, 'travel'), label: 'Rebook flight' }];
+      return [{ to: '#travel', label: departurePassed ? 'Confirm flown or missed' : 'Review flight' }];
+    case 'approval': return [{ to: editPlacementPath(placement.id, 'paperwork'), label: placement.employerType === 'company' ? 'Update interview' : 'Update CV status' }];
+    case 'contract': return [{ to: editPlacementPath(placement.id, 'paperwork'), label: 'Record contract' }];
+    case 'lms': return [{ to: editPlacementPath(placement.id, 'paperwork'), label: 'Update LMS status' }];
+  }
+}
+
+function PlacementGroup({ id, title, action, children }: { id: string; title: string; action: ReactNode; children: ReactNode }) {
+  return <section id={id} className="panel placement-group" tabIndex={-1} aria-labelledby={`${id}-title`}>
+    <h2 id={`${id}-title`}>{title}</h2>
+    <div className="placement-group-body">{children}</div>
+    {action}
+  </section>;
+}
+
+function Detail({ title, children }: { title: string; children: ReactNode }) {
+  return <div><dt>{title}</dt><dd>{children}</dd></div>;
+}
+
+function UpdateLink({ to, children }: { to: string; children: string }) {
+  return <Button variant="outline" size="sm" asChild><Link to={to}>{children}</Link></Button>;
 }

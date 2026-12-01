@@ -1,18 +1,37 @@
-import { Bell, Clock3, LayoutDashboard, Plus, RotateCcw, Table2 } from 'lucide-react';
+import { Bell, List, RotateCcw } from 'lucide-react';
 import { DateTime } from 'luxon';
-import { NavLink, Outlet, Link } from 'react-router-dom';
-import { useState } from 'react';
+import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import { OPERATING_ZONE } from '../domain/model';
+import { initialWorkList, type WorkListContext } from '../lib/work-list';
 import { useDemo } from '../store';
 
 export function Layout() {
-  const { data, now, reminders, advance, realTime, reset, message } = useDemo();
+  const { data, now, advance, realTime, reset, message } = useDemo();
+  const { pathname, search } = useLocation();
   const [error, setError] = useState('');
+  const [workList, setWorkList] = useState(initialWorkList);
+  const simulated = data.clock.mode === 'simulated';
+  const displayed = DateTime.fromISO(now).setZone(OPERATING_ZONE);
+  const isList = pathname === '/' || pathname === '/cases';
+  const page = pathname.endsWith('/edit') ? `${pathname}${search}` : pathname;
+  const previousPage = useRef(page);
+  const main = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (previousPage.current === page) return;
+    previousPage.current = page;
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [page]);
+
   const safe = (action: () => void) => {
     try { action(); setError(''); } catch (failure) { setError((failure as Error).message); }
   };
-  const unseen = reminders.filter(reminder => !reminder.acknowledged).length;
-  const displayed = DateTime.fromISO(now).setZone(OPERATING_ZONE);
+  const navigation = <>
+    <Link to="/" className={isList || pathname.startsWith('/cases/') ? 'active' : undefined} aria-current={isList ? 'page' : undefined}><List size={18} /> Work list</Link>
+    <NavLink to="/reminders"><Bell size={18} /> Reminders</NavLink>
+  </>;
 
   return (
     <div className="app-shell">
@@ -22,52 +41,34 @@ export function Layout() {
           <div className="brand-mark">P</div>
           <div>Placement Desk<small>Recruitment operations</small></div>
         </Link>
-        <div className="workspace-label">Workspace</div>
-        <nav aria-label="Main navigation">
-          <NavLink end to="/"><LayoutDashboard size={18} /> Today</NavLink>
-          <NavLink to="/cases"><Table2 size={18} /> Cases <span className="nav-count">{data.cases.length}</span></NavLink>
-          <NavLink to="/reminders"><Bell size={18} /> Reminders <span className="nav-count">{unseen}</span></NavLink>
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="avatar">DO</div>
-          <div><strong>Demo operator</strong><small>Fictional workspace</small></div>
-        </div>
+        <nav aria-label="Main navigation">{navigation}</nav>
       </aside>
       <div className="main-shell">
-        <header className="topbar">
-          <div className="workspace-name">Recruitment operations <span className="topbar-tag">Prototype</span></div>
-          <div className="topbar-right">
-            <span><Clock3 size={14} /> {displayed.toFormat('dd LLL yyyy')} · EAT</span>
-            <Link to="/reminders" aria-label="Open reminder inbox" className="notification-button"><Bell size={18} />{unseen > 0 && <i />}</Link>
-          </div>
-        </header>
-        <div className="demo-strip">
+        <header className="demo-strip">
           <div className="demo-context">
-            <strong className="demo-label">Demo · Fictional data only</strong>
-            <span className="demo-detail">Saved in this browser · no background notifications</span>
+            <Link to="/" className="mobile-brand">Placement Desk</Link>
+            <strong className="demo-label">Fictional data only</strong>
+            {simulated && <span className="simulated-label">Simulated time · {displayed.toFormat('dd LLL, HH:mm')} EAT</span>}
           </div>
-          <div className="demo-controls">
-            <span className={data.clock.mode === 'simulated' ? 'simulated-label' : 'clock-label'}>{data.clock.mode === 'simulated' ? 'Simulated time' : 'Real time'} · {displayed.toFormat('HH:mm')}</span>
-            <div className="demo-control-buttons">
-              <button onClick={() => safe(() => advance(1))}>+1 hour</button>
-              <button onClick={() => safe(() => advance(24))}>+1 day</button>
-              {data.clock.mode === 'simulated' && <button onClick={() => safe(realTime)}>Real time</button>}
-              <button aria-label="Reset fictional data" onClick={() => safe(reset)}><RotateCcw size={12} /> Reset</button>
+          <details className="demo-tools" key={page}>
+            <summary>Demo tools</summary>
+            <div className="demo-tools-panel">
+              <p>Saved in this browser. No background notifications.</p>
+              <p>{displayed.toFormat('dd LLL yyyy, HH:mm')} EAT</p>
+              <div className="demo-controls">
+                <button onClick={() => safe(() => advance(1))}>+1 hour</button>
+                <button onClick={() => safe(() => advance(24))}>+1 day</button>
+                {simulated && <button onClick={() => safe(realTime)}>Real time</button>}
+                <button aria-label="Reset fictional data" onClick={() => safe(reset)}><RotateCcw size={12} /> Reset</button>
+              </div>
             </div>
-          </div>
-        </div>
+          </details>
+        </header>
         {error && <div className="global-error" role="alert">{error}</div>}
-        <main id="main-content" tabIndex={-1} className="main-content"><Outlet /></main>
-        <footer className="footer">
-          <span>Placement Desk · Promotional prototype</span>
-          <span>Manual LMS updates · No real personal data · <Link to="/cases/new">Add a fictional case <Plus size={12} /></Link></span>
-        </footer>
+        <main id="main-content" ref={main} tabIndex={-1} className="main-content"><Outlet context={{ workList, setWorkList } satisfies WorkListContext} /></main>
+        <footer className="footer"><span>Placement Desk · Fictional demo</span><span>LMS status is recorded manually</span></footer>
       </div>
-      <nav className="mobile-nav" aria-label="Main navigation">
-        <NavLink end to="/"><LayoutDashboard size={18} /> Today</NavLink>
-        <NavLink to="/cases"><Table2 size={18} /> Cases</NavLink>
-        <NavLink to="/reminders"><Bell size={18} /> Reminders</NavLink>
-      </nav>
+      <nav className="mobile-nav" aria-label="Main navigation">{navigation}</nav>
       {message && <div className="toast" role="status"><span className="online-dot" />{message}</div>}
     </div>
   );

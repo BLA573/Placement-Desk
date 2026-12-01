@@ -1,14 +1,14 @@
 # Placement Desk
 
-A working **fictional-data recruitment operations prototype**: spreadsheet-style cases, CV/interview requirements, manual contract/LMS updates, visa deadlines, ticket countdowns, reminder acknowledgement, rebooking, and activity history.
+A working **fictional-data recruitment operations prototype**. Start with a work list to find a worker and see what needs attention. Add placements in one step, then update approvals, contracts, LMS status, visa dates, or flights as information becomes available.
 
-The interface follows the supplied desktop/mobile design references: white surfaces, cool-gray backgrounds, blue primary actions, red/amber deadline indicators, and fixed bottom navigation on mobile. Dashboard numbers still come from the saved cases, not the reference screenshots. Business rules and existing browser data are unchanged by the visual redesign.
+The interface keeps the supplied desktop/mobile design direction: white surfaces, cool-gray backgrounds, blue primary actions, red/amber deadline indicators, and fixed bottom navigation on mobile. The work list uses the same reminder rules and saved records as before. The spreadsheet view is still available under **More options**.
 
 The follow-up polish uses [unslop by Damir Sokolovsky (@heydamir)](https://github.com/heydamir/unslop), licensed CC BY 4.0. It keeps that design direction while simplifying headings, removing decorative metric icons, aligning countdown figures, improving text contrast, and standardizing spacing.
 
 ## Run locally
 
-Requires Node.js 22.12+ (Node 24 recommended) and npm.
+Requires Node.js 24.x and npm, matching the Vercel build runtime.
 
 ```sh
 npm ci
@@ -23,32 +23,33 @@ Open `http://127.0.0.1:5173`. No API keys or accounts are needed. First launch s
 npm test
 npm run build
 npx playwright install chromium
-npm run test:e2e
-CHROME_PATH=/usr/bin/chromium npm run test:production
+npm run test:e2e -- --workers=2
+npm run test:production
 ```
 
 To use an already installed Chromium instead of downloading Playwright's browser:
 
 ```sh
-CHROME_PATH=/usr/bin/chromium npm run test:e2e
+CHROME_PATH=/usr/bin/chromium npm run test:e2e -- --workers=2
+CHROME_PATH=/usr/bin/chromium npm run test:production
 ```
 
-Tests freeze the business clock for repeatability. The unit/component suite covers calendar boundaries, workflow routes, expiry and departure bands, acknowledgement/escalation, rebooking, identity reuse, storage errors, CSV safety, and guided forms. Browser tests cover creation through explicit departure, company route, export, refresh, reset/recovery, simulated time, and mobile navigation.
+Tests freeze the business clock for repeatability. Unit and component tests cover business rules, work-list ordering and search, identity reuse, focused forms, storage errors, and CSV safety. Browser tests cover one-step creation, section-specific updates, filtered export, refresh, explicit departure, rebooking, reset, mobile navigation, and photo intake.
 
 ## Presentation guide
 
-1. Open **Today**: a prioritized action list replaces manual row-checking.
-2. Open **Cases**: search/filter the familiar records; change LMS status manually and show the history.
-3. Choose **New case**: individual employer uses CV approval; company uses an interview.
-4. For the photo flow, use **New case → Start with documents → Try fictional photos**. Compare the suggestions with their source, select an employer type, and create the case. Later, **Add documents** on its profile can read a visa for that worker. The manual form still accepts explicit expiry and date-only departures.
-5. Use **+1 hour / +1 day** to demonstrate reminders. The simulated clock is paused and visibly labeled; choose **Real time** afterward.
-6. Acknowledge a reminder: it stays active because seen does not mean fixed.
-7. Open a past or missed booking: explicitly confirm the outcome or use **Change / rebook**. Previous bookings remain visible.
-8. Refresh to demonstrate saving. **Reset** restores fictional examples after confirmation.
+1. Open **Work list**. Search for **Demo Liya 08** and open her record. The **Next action** panel leads directly to the missing visa expiry field. Use **Back to work list** to return to the same search.
+2. Choose **Add placement**. Enter a fictional worker name, select **Individual** or **Company**, and save. Afterward, use **Approvals and paperwork**, **Visa**, or **Travel** to update just that part of the record.
+3. Open **All reminders** and select **Mark as seen**. The issue still appears under **Needs attention** until it is resolved. Use **More options** on the work list for detailed filters, the spreadsheet view, or CSV export.
+4. For the photo flow, use **Add placement → Fill from a photo → Try fictional photos**. Check the suggestions against their source before saving. **Add documents** in a placement’s **Visa** section can read a later visa for that worker.
+5. For a past flight, explicitly confirm the outcome; use **Change flight** to rebook. **More details** contains previous bookings and activity history.
+6. Open **Demo tools** to advance the clock or reset the fictional records. Simulated time remains visibly labeled when the tools are closed. Choose **Real time** when finished. Refresh to demonstrate that edits stay saved.
+
+For a usability check, ask two people new to the app to find a worker, explain the next action, add a fictional placement, and update a visa or flight without coaching. Note where either person gets stuck.
 
 For a local presentation backup, run `npm run build` and `npm run preview`. Keep the server running during the demo. A prerecorded walkthrough has not been generated automatically.
 
-The production smoke test starts a preview on port 4174, opens direct case URLs, creates and reloads a fictional case, checks that bundled OCR reads the sample photos, and verifies the source spreadsheet image is not served. It shuts down its own server after testing.
+The production smoke test starts a preview on port 4174, opens bookmarked placement and edit URLs, creates and reloads a fictional placement, and checks the bundled photo reader. It verifies that private source files are not served and shuts down its own server afterward.
 
 ## Important limitations
 
@@ -63,17 +64,25 @@ The production smoke test starts a preview on port 4174, opens direct case URLs,
 - Intake suggests worker name, passport number, and explicitly printed visa expiry, never visa validity from a duration or an external approval. Unreadable, unsupported, ambiguous, or conflicting information needs review or manual entry. English/Latin-script layouts only; not document authentication. PDFs, tickets, contracts, medical workflows, invoicing, XLSX migration, and external portals are not supported by this reader.
 - **If a photo doesn't fill the form:** A country heading or a paired English/French label need not occupy its own line. If the first reading is inconclusive, the reader tries a sparse layout on the same device. **Document type unclear** can offer a type choice when both a name and passport number were read; this requires review and does not import an expiry. **No readable text** means to retake one upright, well-lit page. For **Reader unavailable**, refresh and use **Try fictional photos** to distinguish a browser/engine problem from a photo-layout problem. Use only fictional images when troubleshooting.
 
-## Deploy
+## Deploy to Vercel
 
-[Import this repository into Vercel](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FBLA573%2FPlacement-Desk). Use the **Vite** preset and leave the root at the repository root. The included configuration builds with `npm run build`, publishes only `dist`, and supports direct case URLs. No environment variables are needed. After deployment, open **New case → Start with documents → Try fictional photos** to check the hosted reader before sharing the production link.
+1. Run `npm ci` and the verification commands above. Review the files before committing and pushing; Vercel's Git integration only sees pushed commits.
+2. [Import this repository into Vercel](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FBLA573%2FPlacement-Desk) or use the already-linked project. Leave the root at the repository root. The configuration uses **Vite**, Node.js **24.x**, `npm ci --include=dev`, and `npm run build`, and serves only `dist`. No environment variables are required.
+3. Test a preview before promoting it. Open `/cases/case-1/edit?section=visa` directly, save and reload a fictional placement, and try **Add placement → Fill from a photo → Try fictional photos**. For an accessible preview, run the same smoke checks with its URL:
 
-The Vite development server also denies access to the sensitive source screenshot. The screenshot is excluded from app imports and build output, and is listed in `.gitignore`; ignore rules are not a substitute for reviewing files before publishing.
+   ```sh
+   SMOKE_URL=https://your-preview.vercel.app npm run test:production
+   ```
+
+4. Promote the verified preview in Vercel. If necessary, roll back to the last known-good deployment. This release does not migrate browser data; preview and production domains have separate local records.
+
+The build checks that `dist` contains only the app shell, generated bundles, and local OCR files. `.vercelignore` limits Vercel CLI uploads to build inputs, and `.gitignore` excludes the private screenshot and archive from Git. This deployment is a **fictional-data demo**, not a workspace for real personal data.
 
 ## Architecture
 
 - `src/domain`: schemas, repository boundary, fictional seed data, injected-clock rules, mutations, and CSV export.
 - `src/store.tsx`: validated persistence, application clock, cross-tab refresh, acknowledgements, and atomic mutation/history saves.
-- `src/pages`: dashboard, TanStack cases table, guided forms, profile, and reminders.
+- `src/pages`: work list and optional TanStack table, quick creation, focused editors, placement profile, and reminders.
 - `src/components`: layout and local accessible shadcn-style button primitive.
 
 Before real-data work, confirm the company's workflow and expiry policy, then add secure shared storage, permissioned accounts, verified migration, server-side notifications, backups, privacy review, and a reconciled pilot.

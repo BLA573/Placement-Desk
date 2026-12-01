@@ -60,10 +60,10 @@ export function evaluateReminders(data: DemoDataset, now: string): Reminder[] {
   for (const placement of data.cases) {
     if (placement.lifecycle !== 'active') continue;
     const derived = deriveCase(placement, now);
-    const add = (rule: string, context: string, category: ReminderCategory, severity: Severity, title: string, detail: string, action: string, deadline: string | null = null) => {
+    const add = (rule: Reminder['rule'], context: string, category: ReminderCategory, severity: Severity, title: string, detail: string, action: string, deadline: string | null = null) => {
       const id = JSON.stringify([placement.id, rule, context]);
       const acknowledgement = data.acknowledgements[id];
-      reminders.push({ id, caseId: placement.id, category, severity, title, detail, action, deadline, acknowledged: !!acknowledgement && severityRank[acknowledgement.severity] >= severityRank[severity] });
+      reminders.push({ id, caseId: placement.id, rule, category, severity, title, detail, action, deadline, acknowledged: !!acknowledgement && severityRank[acknowledgement.severity] >= severityRank[severity] });
     };
     if (derived.visaSeverity) add('visa-deadline', `${placement.visaExpiry}:${derived.visaDays! < 0 ? 'expired' : 'valid'}:${derived.booking?.id || 'no-ticket'}`, 'visa', derived.visaSeverity, derived.visaDays! < 0 ? 'Visa expired' : derived.visaDays === 0 ? 'Visa expires today' : 'Visa expiry approaching', `${derived.visaText}.${derived.booking ? '' : ' No ticket recorded.'}`, 'Review visa and travel plan', placement.visaExpiry);
     if (placement.visaDate && !placement.visaExpiry) add('visa-unknown', placement.visaDate, 'data', 'warning', 'Visa expiry unknown', 'A visa date is recorded, but no authoritative expiry date is supplied.', 'Record the expiry date');

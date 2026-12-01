@@ -93,6 +93,7 @@ export type Severity = 'info' | 'warning' | 'critical';
 export type ReminderCategory = 'visa' | 'flight' | 'workflow' | 'data';
 export type Reminder = {
   id: string; caseId: string; category: ReminderCategory; severity: Severity;
+  rule: 'visa-deadline' | 'visa-unknown' | 'visa-ticket-mismatch' | 'flight' | 'approval' | 'contract' | 'lms';
   title: string; detail: string; action: string; deadline: string | null; acknowledged: boolean;
 };
 

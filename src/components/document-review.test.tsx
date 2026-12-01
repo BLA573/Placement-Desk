@@ -28,7 +28,7 @@ describe('photo review decisions', () => {
   it('requires a low-confidence digit to be checked again if edited', async () => {
     const { user, save } = open([passport]);
     await user.selectOptions(await screen.findByLabelText('Employer type'), 'individual');
-    const create = screen.getByRole('button', { name: 'Create case' });
+    const create = screen.getByRole('button', { name: 'Save placement' });
     expect(create).toBeDisabled();
     const check = screen.getByRole('checkbox', { name: /I checked passport number/ });
     await user.click(check); expect(create).toBeEnabled();
@@ -52,7 +52,7 @@ describe('photo review decisions', () => {
     const data = saveReviewedIntake(seedDataset(), savedFacts);
     const { user, save } = open([page(`PASSPORT\nFull name: Mina Example\n${printed}`)], data);
     await user.selectOptions(await screen.findByLabelText('Employer type'), 'company');
-    const create = screen.getByRole('button', { name: 'Create case' }); expect(create).toBeDisabled();
+    const create = screen.getByRole('button', { name: 'Save placement' }); expect(create).toBeDisabled();
     await user.selectOptions(screen.getByRole('combobox', { name: /Matching passport/ }), data.cases.at(-1)!.workerId);
     await user.click(create); expect(save.mock.calls[0][0].workers).toEqual(data.workers);
   });
